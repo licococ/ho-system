@@ -4,7 +4,7 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>智慧就醫小幫手 — 症狀諮詢與就醫導航</title>
-    <link rel="stylesheet" href="style.css?v=6">
+    <link rel="stylesheet" href="style.css?v=8">
     <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
     <link rel="icon" href="data:image/svg+xml,<svg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 100 100%22><text y=%22.9em%22 font-size=%2290%22>🩺</text></svg>">
 </head>
@@ -21,7 +21,7 @@
             </div>
 
             <div class="brand-right">
-                <span id="api-status-badge" class="status-badge connected">已連結 AI 醫療助手</span>
+                <button type="button" id="api-status-badge" class="status-badge disconnected api-key-pill" aria-haspopup="dialog" aria-controls="api-key-modal" title="設定 Gemini API Key">🔑 設定 API Key（目前示範模式）</button>
                 <span class="patient-name"><span class="patient-avatar" aria-hidden="true"><svg viewBox="0 0 24 24"><circle cx="12" cy="8.5" r="3.6"/><path d="M4.8 19.5c1.2-3.6 3.9-5.4 7.2-5.4s6 1.8 7.2 5.4"/></svg></span><span>您好</span></span>
             </div>
         </header>
@@ -291,10 +291,11 @@
                                     <option value="all">全部科別</option>
                                 </select>
                             </label>
-                            <button type="button" id="get-location-btn" class="tool-btn tool-btn-primary">📍 依目前位置計算距離</button>
+                            <button type="button" id="get-location-btn" class="tool-btn tool-btn-primary">📍 依目前位置搜尋最近 5 間</button>
                             <a id="gmaps-nearby-clinic" class="tool-btn tool-btn-map map-link" target="_blank" rel="noopener" href="https://www.google.com/maps/search/?api=1&query=%E9%99%84%E8%BF%91%E8%A8%BA%E6%89%80">🗺️ 在 Google 地圖搜尋附近診所</a>
                         </div>
-                        <p id="location-status" class="status-note">目前顯示：新北市三重區的範例院所。按「依目前位置計算距離」會依您目前的位置由近到遠排序；若不在三重區，可直接按「在 Google 地圖搜尋附近診所」。</p>
+                        <div id="clinic-summary" class="clinic-summary hidden" aria-live="polite"></div>
+                        <p id="location-status" class="status-note">目前顯示：新北市三重區的範例院所。按「依目前位置搜尋最近 5 間」會定位並找出您附近最近的 5 間真實醫療院所，並依第一頁的建議科別標註推薦。</p>
                         <div id="clinic-list" class="clinic-list"></div>
                     </div>
                 </div>
@@ -387,9 +388,35 @@
         </form>
     </div>
 
+
+    <!-- Gemini API 金鑰設定彈窗 -->
+    <div id="api-key-modal" class="modal hidden" role="dialog" aria-modal="true" aria-labelledby="api-key-title">
+        <div class="modal-box api-key-box">
+            <h2 id="api-key-title">🔑 Gemini API 金鑰設定</h2>
+            <p class="api-key-note">金鑰只會儲存在您目前瀏覽器的本機空間（localStorage），不會上傳到任何第三方伺服器，放上 GitHub Pages 也安全。<br>還沒有金鑰？可到 <a href="https://aistudio.google.com/apikey" target="_blank" rel="noopener noreferrer">Google AI Studio</a> 免費申請。</p>
+            <label class="api-key-label" for="api-key-input">Gemini API Key</label>
+            <div class="api-key-input-row">
+                <input type="password" id="api-key-input" autocomplete="off" spellcheck="false" placeholder="請貼上您的 Gemini API Key（例如 AIza...）">
+                <button type="button" id="api-key-toggle-btn" class="outline-btn small" aria-pressed="false">顯示</button>
+            </div>
+            <label class="api-key-label" for="api-model-select">使用模型</label>
+            <select id="api-model-select" class="api-model-select">
+                <option value="gemini-2.5-flash" selected>gemini-2.5-flash（預設）</option>
+                <option value="gemini-2.0-flash">gemini-2.0-flash</option>
+            </select>
+            <p id="api-key-feedback" class="api-key-feedback hidden" role="status" aria-live="polite"></p>
+            <div class="modal-actions api-key-actions">
+                <button type="button" id="api-key-clear-btn" class="outline-btn">清除金鑰</button>
+                <button type="button" id="api-key-test-btn" class="outline-btn">測試連線</button>
+                <button type="button" id="api-key-save-btn" class="primary-inline-btn">儲存金鑰</button>
+            </div>
+            <button type="button" id="api-key-close-btn" class="text-btn api-key-close">關閉</button>
+        </div>
+    </div>
+
     <!-- 頁面內提示訊息 -->
     <div id="toast-container" class="toast-container" role="status" aria-live="polite"></div>
 
-    <script src="script.js?v=6"></script>
+    <script src="script.js?v=8"></script>
 </body>
 </html>
