@@ -1,402 +1,1153 @@
 'use strict';
 
+/* ============================================================================
+ *  ★★★  Gemini API 設定區（請在這裡填寫）★★★
+ * ----------------------------------------------------------------------------
+ *  1) GEMINI_API_KEY：本機測試時，把你的 Gemini API Key 貼在下方引號中間。
+ *     例：const GEMINI_API_KEY = 'AIza...';
+ *     留空 = 示範模式（使用內建分診建議，不會呼叫 Gemini）。
+ *
+ *  2) BACKEND_API_URL：【建議上傳 GitHub 前改用這個】
+ *     把 API Key 放在自己的後端（Python Flask / FastAPI 等），前端只呼叫後端網址，
+ *     例：const BACKEND_API_URL = 'https://your-server.example.com/api/chat';
+ *     後端需接受 POST JSON：{ message, profile: { age, gender, temp, severity, symptoms } }
+ *     並回傳 JSON：{ reply: "..." }（或直接回傳 Gemini 原始格式）。
+ *     ⚠ 注意：API Key 寫在前端會被任何人看到，公開網站請勿直接放 Key。
+ *
+ *  3) GEMINI_MODEL：預設使用 gemini-2.5-flash；若該模型回傳 404（找不到模型），
+ *     會自動依序改試 GEMINI_MODEL_FALLBACKS 裡的模型。
+ * ========================================================================== */
+const BACKEND_API_URL = '';            // ★ 後端代理網址（選填，建議正式上線使用）
+const GEMINI_API_KEY = 'AQ.Ab8RN6J18tMnw2T1lW-WxtCXgjKBG5RlL_-NZNRNUgQJOtY6PA';             // ★ 在這裡貼上你的 Gemini API Key（僅本機測試用）
+const GEMINI_MODEL = 'gemini-2.5-flash';
+const GEMINI_MODEL_FALLBACKS = ['gemini-2.0-flash'];
+
 document.addEventListener('DOMContentLoaded', () => {
     const $ = id => document.getElementById(id);
+    const pad = n => String(n).padStart(2, '0');
     const escapeHtml = value => String(value ?? '')
-        .replaceAll('&', '&amp;').replaceAll('<', '&lt;')
-        .replaceAll('>', '&gt;').replaceAll('"', '&quot;')
+        .replaceAll('&', '&amp;')
+        .replaceAll('<', '&lt;')
+        .replaceAll('>', '&gt;')
+        .replaceAll('"', '&quot;')
         .replaceAll("'", '&#039;');
+
+    // ---------- 頁面內提示（Toast），取代瀏覽器原生 alert ----------
+    function showToast(message, type = 'success', ms = 3200) {
+        const box = $('toast-container');
+        if (!box) return;
+        const t = document.createElement('div');
+        t.className = `toast toast-${type}`;
+        const icon = type === 'error' ? '⚠️' : type === 'info' ? 'ℹ️' : '✅';
+        t.innerHTML = `<span aria-hidden="true">${icon}</span><span>${escapeHtml(message)}</span>`;
+        box.appendChild(t);
+        requestAnimationFrame(() => t.classList.add('show'));
+        setTimeout(() => {
+            t.classList.remove('show');
+            setTimeout(() => t.remove(), 300);
+        }, ms);
+    }
+
+    // ---------- 時間格式 ----------
+    function toLocalInputValue(d) {
+        return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`;
+    }
+    function startOfDay(d) { return new Date(d.getFullYear(), d.getMonth(), d.getDate()).getTime(); }
+    // 例：今天 21:10、昨天 18:30、12/20 09:00、2025/12/20 09:00
+    function formatFriendlyTime(d, withYear = false) {
+        if (!(d instanceof Date) || Number.isNaN(d.getTime())) return '時間未提供';
+        const now = new Date();
+        const diffDays = Math.round((startOfDay(now) - startOfDay(d)) / 86400000);
+        const hm = `${pad(d.getHours())}:${pad(d.getMinutes())}`;
+        if (diffDays === 0) return `今天 ${hm}`;
+        if (diffDays === 1) return `昨天 ${hm}`;
+        if (withYear || d.getFullYear() !== now.getFullYear()) return `${d.getFullYear()}/${pad(d.getMonth() + 1)}/${pad(d.getDate())} ${hm}`;
+        return `${pad(d.getMonth() + 1)}/${pad(d.getDate())} ${hm}`;
+    }
+
+    const activeApiKey = String(GEMINI_API_KEY || '').trim();
+    const backendUrl = String(BACKEND_API_URL || '').trim();
+    const apiStatusBadge = $('api-status-badge');
+    function setApiBadge(text, state) {
+        if (!apiStatusBadge) return;
+        apiStatusBadge.textContent = text;
+        apiStatusBadge.className = 'status-badge ' + state;
+        apiStatusBadge.title = text;
+    }
+    if (backendUrl) setApiBadge('已連結後端 AI', 'connected');
+    else if (activeApiKey) setApiBadge('已連結 Gemini AI', 'connected');
+    else setApiBadge('示範模式（尚未設定 API Key）', 'disconnected');
 
     function loadArray(key) {
         try {
-            const value = JSON.parse(localStorage.getItem(key));
-            return Array.isArray(value) ? value : [];
-        } catch (error) {
-            console.warn(`無法讀取 ${key}，已重設。`, error);
+            const parsed = JSON.parse(localStorage.getItem(key));
+            return Array.isArray(parsed) ? parsed : [];
+        } catch {
             localStorage.removeItem(key);
             return [];
         }
     }
 
-    // 1. 分頁切換與圖表重繪
-    const tabBtns = document.querySelectorAll('.tab-btn');
+    // ---------- 1. 分頁切換 ----------
+    const tabBtns = Array.from(document.querySelectorAll('.tab-btn'));
     const tabContents = document.querySelectorAll('.tab-content');
-    tabBtns.forEach(btn => btn.addEventListener('click', () => {
-        const targetId = btn.dataset.target;
-        tabBtns.forEach(b => b.classList.remove('active'));
-        tabContents.forEach(c => c.classList.remove('active'));
-        btn.classList.add('active');
-        $(targetId)?.classList.add('active');
-        if (targetId === 'dashboard-tab') {
-            window.tempChartObj?.resize();
-            window.severityChartObj?.resize();
-        }
-    }));
 
-    // 2. 初始化時間
-    const recordTimeInput = $('record-time');
-    function initDateTime() {
-        if (!recordTimeInput) return;
-        const now = new Date();
-        const yyyy = now.getFullYear();
-        const mm = String(now.getMonth() + 1).padStart(2, '0');
-        const dd = String(now.getDate()).padStart(2, '0');
-        const hh = String(now.getHours()).padStart(2, '0');
-        const mi = String(now.getMinutes()).padStart(2, '0');
-        recordTimeInput.value = `${yyyy}-${mm}-${dd}T${hh}:${mi}`;
+    function switchTab(targetId) {
+        tabBtns.forEach(btn => {
+            const on = btn.dataset.target === targetId;
+            btn.classList.toggle('active', on);
+            btn.setAttribute('aria-selected', on ? 'true' : 'false');
+            btn.tabIndex = on ? 0 : -1;
+        });
+        tabContents.forEach(sec => sec.classList.toggle('active', sec.id === targetId));
+        if (targetId === 'dashboard-tab') window.healthChartObj?.resize();
+        window.scrollTo({ top: 0 });
     }
-    initDateTime();
 
-    // 3. 症狀滑桿
+    tabBtns.forEach((btn, i) => {
+        btn.addEventListener('click', () => switchTab(btn.dataset.target));
+        btn.addEventListener('keydown', e => {
+            if (e.key !== 'ArrowRight' && e.key !== 'ArrowLeft') return;
+            e.preventDefault();
+            const next = tabBtns[(i + (e.key === 'ArrowRight' ? 1 : tabBtns.length - 1)) % tabBtns.length];
+            next.focus();
+            switchTab(next.dataset.target);
+        });
+    });
+    document.querySelectorAll('[data-goto]').forEach(b => b.addEventListener('click', () => switchTab(b.dataset.goto)));
+    $('open-emergency-tab-btn')?.addEventListener('click', () => switchTab('emergency-tab'));
+    $('jump-clinic-btn')?.addEventListener('click', () => switchTab('history-clinic-tab'));
+    $('guide-toggle-btn')?.addEventListener('click', () => {
+        const banner = $('usage-guide-banner');
+        if (!banner) return;
+        banner.classList.toggle('hidden');
+        $('guide-toggle-btn').setAttribute('aria-expanded', banner.classList.contains('hidden') ? 'false' : 'true');
+    });
+
+    // ---------- 2. 量測時間（顯示「今天 21:10」，點擊開啟原生日期時間選擇器） ----------
+    const recordTimeInput = $('record-time');
+    const recordTimeBtn = $('record-time-btn');
+    const recordTimeText = $('record-time-text');
+    function refreshTimeDisplay() {
+        if (!recordTimeInput || !recordTimeText) return;
+        const d = recordTimeInput.value ? new Date(recordTimeInput.value) : new Date();
+        recordTimeText.textContent = formatFriendlyTime(d, true);
+        recordTimeBtn?.setAttribute('aria-label', `量測時間：${formatFriendlyTime(d, true)}，點擊修改`);
+    }
+    function initTime() {
+        if (!recordTimeInput) return;
+        recordTimeInput.value = toLocalInputValue(new Date());
+        refreshTimeDisplay();
+    }
+    initTime();
+    recordTimeBtn?.addEventListener('click', () => {
+        if (!recordTimeInput) return;
+        try {
+            if (typeof recordTimeInput.showPicker === 'function') recordTimeInput.showPicker();
+            else { recordTimeInput.focus(); recordTimeInput.click(); }
+        } catch {
+            recordTimeInput.classList.add('time-native-visible');
+            recordTimeInput.focus();
+        }
+    });
+    recordTimeInput?.addEventListener('change', refreshTimeDisplay);
+    recordTimeInput?.addEventListener('input', refreshTimeDisplay);
+
+    // ---------- 3. 性別切換 ----------
+    const genderSelect = $('gender');
+    document.querySelectorAll('.gender-pill').forEach(btn => {
+        btn.addEventListener('click', () => {
+            document.querySelectorAll('.gender-pill').forEach(b => {
+                const on = b === btn;
+                b.classList.toggle('active', on);
+                b.setAttribute('aria-pressed', on ? 'true' : 'false');
+            });
+            if (genderSelect) genderSelect.value = btn.dataset.gender || '男';
+        });
+    });
+
+    // ---------- 4. 體溫與嚴重度 ----------
+    const tempInput = $('temp');
+    const tempStatus = $('temp-status-text');
+    const tempPill = $('temp-pill');
+
+    // 體溫分級：< 35.5 偏低｜35.5–37.4 正常｜37.5–37.9 微微發熱｜38.0–38.9 發燒｜>= 39.0 高燒
+    function classifyTemp(val) {
+        if (!Number.isFinite(val)) return { key: 'empty', label: '（請輸入體溫）' };
+        if (val < 35.5) return { key: 'low', label: '（體溫偏低）' };
+        if (val < 37.5) return { key: 'normal', label: '（體溫正常）' };
+        if (val < 38.0) return { key: 'warm', label: '（微微發熱）' };
+        if (val < 39.0) return { key: 'fever', label: '（發燒中，建議多休息）' };
+        return { key: 'high', label: '（高燒，建議儘速就醫）' };
+    }
+
+    function updateTempNote() {
+        const val = Number.parseFloat(tempInput?.value);
+        const c = classifyTemp(val);
+        if (tempStatus) {
+            tempStatus.textContent = c.label;
+            tempStatus.className = `temp-note ${c.key}`;
+        }
+        if (tempPill) tempPill.className = `temp-readout tone-${c.key}`;
+        return c;
+    }
+    function clampTemp(v) { return Math.min(43, Math.max(34, Math.round(v * 10) / 10)); }
+    function stepTemp(delta) {
+        if (!tempInput) return;
+        const cur = Number.parseFloat(tempInput.value);
+        tempInput.value = clampTemp((Number.isFinite(cur) ? cur : 36.5) + delta).toFixed(1);
+        tempInput.dispatchEvent(new Event('input', { bubbles: true }));
+    }
+    $('temp-minus')?.addEventListener('click', () => stepTemp(-0.1));
+    $('temp-plus')?.addEventListener('click', () => stepTemp(0.1));
+    tempInput?.addEventListener('input', () => { updateTempNote(); refreshAdvice(); });
+    tempInput?.addEventListener('change', () => {
+        const v = Number.parseFloat(tempInput.value);
+        if (Number.isFinite(v) && (v < 34 || v > 43)) {
+            tempInput.value = clampTemp(v).toFixed(1);
+            showToast('體溫請輸入 34.0 ~ 43.0°C 之間，已自動調整。', 'info');
+        }
+        updateTempNote();
+        refreshAdvice();
+    });
+    updateTempNote();
+
     const severityInput = $('severity');
     const severityVal = $('severity-val');
     severityInput?.addEventListener('input', e => {
         if (severityVal) severityVal.textContent = `${e.target.value} 分`;
     });
+    severityInput?.addEventListener('change', () => refreshAdvice());
 
-    // 4. API Key 管理
-    const apiKeyInput = $('api-key-input');
-    const saveKeyBtn = $('save-key-btn');
-    let userApiKey = localStorage.getItem('gemini_api_key') || '';
-    if (apiKeyInput && userApiKey) apiKeyInput.value = userApiKey;
-
-    saveKeyBtn?.addEventListener('click', () => {
-        const newKey = apiKeyInput?.value.trim() || '';
-        if (!newKey) {
-            userApiKey = '';
-            localStorage.removeItem('gemini_api_key');
-            alert('API Key 已清空');
-            return;
-        }
-        if (newKey.includes('<') || newKey.includes('>') || newKey.startsWith('http')) {
-            alert('API Key 格式錯誤，請只貼上 API Key 本身，不要貼網址或 HTML。');
-            return;
-        }
-        userApiKey = newKey;
-        localStorage.setItem('gemini_api_key', newKey);
-        alert('Gemini API Key 已成功儲存！');
-    });
-
-    // 5. 歷史紀錄與健康日誌
-    const historyList = $('history-list');
+    // ---------- 5. 健康紀錄（新增 / 編輯 / 刪除 / 匯出 / 圖表） ----------
     let historyData = loadArray('medical_history_data');
     let userRecordLogs = loadArray('medical_record_logs');
+    const historyList = $('history-list');
+
+    // 舊資料只有 time 字串（YYYY/M/D HH:MM），補上 ts 方便排序
+    function parseLegacyTime(str) {
+        const m = String(str || '').match(/(\d{4})\/(\d{1,2})\/(\d{1,2})\s+(\d{1,2}):(\d{2})/);
+        if (m) return new Date(+m[1], +m[2] - 1, +m[3], +m[4], +m[5]).getTime();
+        const d = new Date(str);
+        return Number.isNaN(d.getTime()) ? Date.now() : d.getTime();
+    }
+    // 血壓分類（依台灣常見標準簡化）
+    function classifyBp(sys, dia) {
+        if (sys >= 140 || dia >= 90) return { key: 'high', label: '高血壓' };
+        if (sys >= 120 || dia >= 80) return { key: 'elevated', label: '偏高' };
+        if (sys < 90 || dia < 60) return { key: 'low', label: '偏低' };
+        return { key: 'normal', label: '正常' };
+    }
+    // 明細表用精簡時間：今天 21:10、昨天 18:30、12/20 21:00
+    function formatTableTime(d) {
+        const now = new Date();
+        const diffDays = Math.round((startOfDay(now) - startOfDay(d)) / 86400000);
+        const hm = `${pad(d.getHours())}:${pad(d.getMinutes())}`;
+        if (diffDays === 0) return `今天 ${hm}`;
+        if (diffDays === 1) return `昨天 ${hm}`;
+        return `${pad(d.getMonth() + 1)}/${pad(d.getDate())} ${hm}`;
+    }
+    function hasBp(r) { return Number.isFinite(r.systolic) && Number.isFinite(r.diastolic); }
+
+    function normalizeRecords() {
+        let changed = false;
+        userRecordLogs = userRecordLogs.filter(l => l && Number.isFinite(Number(l.temp))).map((l, i) => {
+            if (!l.id) { l.id = `r${Date.now()}${i}`; changed = true; }
+            if (!Number.isFinite(Number(l.ts))) { l.ts = parseLegacyTime(l.time); changed = true; }
+            l.temp = Number(l.temp);
+            l.severity = Number.isFinite(Number(l.severity)) ? Number(l.severity) : 1;
+            const sys = Number(l.systolic), dia = Number(l.diastolic);
+            if (Number.isFinite(sys) && Number.isFinite(dia) && sys > 0 && dia > 0) { l.systolic = sys; l.diastolic = dia; }
+            else { delete l.systolic; delete l.diastolic; }
+            return l;
+        });
+        if (changed) saveRecords();
+    }
+    function saveRecords() { localStorage.setItem('medical_record_logs', JSON.stringify(userRecordLogs)); }
+    function sortedRecords() { return [...userRecordLogs].sort((a, b) => a.ts - b.ts); }
 
     function renderHistory() {
         if (!historyList) return;
         if (!historyData.length) {
-            historyList.innerHTML = '<div class="empty-history">目前尚無歷史查詢紀錄</div>';
+            historyList.innerHTML = '<div class="empty-note">目前尚無歷史查詢紀錄</div>';
             return;
         }
-        historyList.innerHTML = historyData.map(item => `
+        historyList.innerHTML = historyData.slice(0, 20).map(item => `
             <div class="history-item">
-                <p><strong>${escapeHtml(item.desc)}</strong></p>
-                <span class="meta">建議科別：${escapeHtml(item.dept)} | 時間：${escapeHtml(item.time)}</span>
+                <div>
+                    <div class="history-title">${escapeHtml(item.desc)}</div>
+                    <div class="history-meta">科別：${escapeHtml(item.dept)}｜${escapeHtml(item.ts ? formatFriendlyTime(new Date(item.ts), true) : item.time)}</div>
+                </div>
             </div>`).join('');
     }
-
     function addHistoryRecord(desc, dept) {
         const now = new Date();
-        const time = `${now.getFullYear()}/${now.getMonth() + 1}/${now.getDate()} ${String(now.getHours()).padStart(2, '0')}:${String(now.getMinutes()).padStart(2, '0')}`;
-        historyData.unshift({ desc, dept, time });
+        historyData.unshift({ desc, dept, ts: now.getTime(), time: formatFriendlyTime(now, true) });
         historyData = historyData.slice(0, 100);
         localStorage.setItem('medical_history_data', JSON.stringify(historyData));
         renderHistory();
     }
-
     $('clear-history-btn')?.addEventListener('click', () => {
+        if (!historyData.length) return showToast('目前沒有歷史查詢紀錄可清空。', 'info');
         historyData = [];
         localStorage.removeItem('medical_history_data');
         renderHistory();
+        showToast('已清空歷史查詢紀錄。', 'info');
     });
     renderHistory();
 
-    // 6. 健康趨勢儀表板
-    function updateDashboardAndCharts() {
-        const avgTempEl = $('avg-temp');
-        const avgTempTrend = $('avg-temp-trend');
-        const avgSeverityEl = $('avg-severity');
-        const avgSeverityTrend = $('avg-severity-trend');
-        const latestTimeEl = $('latest-time');
-        if (!userRecordLogs.length) {
-            if (avgTempEl) avgTempEl.textContent = '尚無紀錄';
-            if (avgTempTrend) avgTempTrend.textContent = '請先於左側新增健康紀錄';
-            if (avgSeverityEl) avgSeverityEl.textContent = '尚無紀錄';
-            if (avgSeverityTrend) avgSeverityTrend.textContent = '尚無數據';
-            if (latestTimeEl) latestTimeEl.textContent = '尚無紀錄';
+    // 圖表：一張雙軸組合圖（長條＝不舒服程度，折線＝體溫），並標示 37.5°C / 38°C 參考線
+    // 軸標題改為水平正字：畫在左右 Y 軸頂端上方（不再旋轉 90 度）
+    const horizontalAxisTitles = {
+        id: 'horizontalAxisTitles',
+        afterDraw(chart) {
+            const { ctx, chartArea } = chart;
+            const left = chart.scales.yTemp || chart.scales.yBp;
+            const right = chart.scales.ySev;
+            ctx.save();
+            ctx.font = '600 11.5px "Noto Sans TC", "Microsoft JhengHei", sans-serif';
+            ctx.fillStyle = '#475569';
+            ctx.textBaseline = 'bottom';
+            const y = chartArea.top - 6;
+            if (left) { ctx.textAlign = 'left'; ctx.fillText(left.id === 'yBp' ? '血壓 (mmHg)' : '體溫 (°C)', Math.max(2, chartArea.left - 30), y); }
+            if (right) { ctx.textAlign = 'right'; ctx.fillText('不舒服程度', Math.min(chart.width - 2, chartArea.right + 22), y); }
+            ctx.restore();
+        }
+    };
+
+    const referenceLines = {
+        id: 'referenceLines',
+        afterDatasetsDraw(chart) {
+            const y = chart.scales.yTemp;
+            if (!y || chart.$mode === 'bp') return;
+            const { ctx, chartArea } = chart;
+            const placed = [];
+            [[38.0, '#ef4444', '38.0°C 發燒'], [37.5, '#d97706', '37.5°C 微燒']].forEach(([v, color, text]) => {
+                const py = y.getPixelForValue(v);
+                if (py < chartArea.top || py > chartArea.bottom) return;
+                let ty = py - 4;
+                while (placed.some(prev => Math.abs(prev - ty) < 12)) ty += 12;
+                placed.push(ty);
+                ctx.save();
+                ctx.setLineDash([5, 4]);
+                ctx.strokeStyle = color;
+                ctx.lineWidth = 1.2;
+                ctx.beginPath();
+                ctx.moveTo(chartArea.left, py);
+                ctx.lineTo(chartArea.right, py);
+                ctx.stroke();
+                ctx.setLineDash([]);
+                ctx.fillStyle = color;
+                ctx.font = '11px "Noto Sans TC", sans-serif';
+                ctx.textAlign = 'right';
+                ctx.fillText(text, chartArea.right - 4, ty);
+                ctx.restore();
+            });
+        }
+    };
+
+    function tempColor(t) {
+        const k = classifyTemp(t).key;
+        return k === 'high' ? '#b91c1c' : k === 'fever' ? '#ef4444' : k === 'warm' ? '#f59e0b' : k === 'low' ? '#3b82f6' : '#10b981';
+    }
+
+    let chartMode = 'vitals';
+    const bpReferenceLines = {
+        id: 'bpReferenceLines',
+        afterDatasetsDraw(chart) {
+            const y = chart.scales.yBp;
+            if (!y || chart.$mode !== 'bp') return;
+            const { ctx, chartArea } = chart;
+            [[140, '#ef4444', '收縮壓 140', chartArea.right - 4, 'right'], [120, '#d97706', '收縮壓 120', chartArea.right - 4, 'right'],
+             [90, '#ef4444', '舒張壓 90', chartArea.left + 4, 'left'], [80, '#d97706', '舒張壓 80', chartArea.left + 4, 'left']].forEach(([v, color, text, tx, align]) => {
+                const py = y.getPixelForValue(v);
+                if (py < chartArea.top || py > chartArea.bottom) return;
+                ctx.save();
+                ctx.setLineDash([5, 4]);
+                ctx.strokeStyle = color;
+                ctx.lineWidth = 1.1;
+                ctx.beginPath();
+                ctx.moveTo(chartArea.left, py);
+                ctx.lineTo(chartArea.right, py);
+                ctx.stroke();
+                ctx.setLineDash([]);
+                ctx.fillStyle = color;
+                ctx.font = '10.5px "Noto Sans TC", sans-serif';
+                ctx.textAlign = align;
+                ctx.fillText(text, tx, py - 3);
+                ctx.restore();
+            });
+        }
+    };
+
+    function ensureChart() {
+        const canvas = $('healthChart');
+        if (!canvas || typeof Chart === 'undefined' || window.healthChartObj) return;
+        window.healthChartObj = new Chart(canvas.getContext('2d'), {
+            data: { labels: [], datasets: [] },
+            options: {
+                responsive: true,
+                maintainAspectRatio: false,
+                layout: { padding: { top: 18 } },
+                interaction: { mode: 'index', intersect: false },
+                plugins: { legend: { position: 'top', labels: { usePointStyle: true, boxWidth: 10 } } }
+            },
+            plugins: [referenceLines, bpReferenceLines, horizontalAxisTitles]
+        });
+    }
+
+    function applyChartMode(chart, shown) {
+        const title = $('chart-title');
+        chart.$mode = chartMode;
+        if (chartMode === 'bp') {
+            const sys = shown.map(r => Number.isFinite(r.systolic) ? r.systolic : null);
+            const dia = shown.map(r => Number.isFinite(r.diastolic) ? r.diastolic : null);
+            const vals = [...sys, ...dia].filter(v => v !== null);
+            chart.data.datasets = [
+                { type: 'line', label: '收縮壓 (mmHg)', data: sys, yAxisID: 'yBp', borderColor: '#e11d48', backgroundColor: '#e11d48', borderWidth: 2.5, pointRadius: 5, pointHoverRadius: 7, tension: 0.25, spanGaps: true, pointBackgroundColor: '#e11d48', pointBorderColor: '#fff', pointBorderWidth: 2 },
+                { type: 'line', label: '舒張壓 (mmHg)', data: dia, yAxisID: 'yBp', borderColor: '#2563eb', backgroundColor: '#2563eb', borderWidth: 2.5, pointRadius: 5, pointHoverRadius: 7, tension: 0.25, spanGaps: true, pointBackgroundColor: '#2563eb', pointBorderColor: '#fff', pointBorderWidth: 2 }
+            ];
+            chart.options.plugins.legend.labels.generateLabels = undefined;
+            chart.options.plugins.tooltip = { callbacks: { label: ctx => `${ctx.dataset.label.replace(' (mmHg)', '')}：${ctx.parsed.y} mmHg` } };
+            chart.options.scales = {
+                x: { grid: { display: false }, ticks: { autoSkip: true, maxRotation: 0 } },
+                yBp: { type: 'linear', position: 'left', min: Math.min(50, ...(vals.length ? [Math.floor(Math.min(...vals) / 10) * 10] : [])), max: Math.max(160, ...(vals.length ? [Math.ceil(Math.max(...vals) / 10) * 10] : [])), ticks: { stepSize: 20 } }
+            };
+            if (title) title.innerHTML = '血壓趨勢 <small class="chart-sub">（收縮壓／舒張壓，最多顯示最近 14 筆）</small>';
+            return vals.length;
+        }
+        chart.data.datasets = [
+            {
+                type: 'bar', label: '不舒服程度 (1–10)', data: shown.map(r => r.severity), yAxisID: 'ySev',
+                backgroundColor: 'rgba(99, 132, 255, 0.28)', borderColor: 'rgba(99, 132, 255, 0.55)',
+                borderWidth: 1, borderRadius: 6, order: 2, barPercentage: 0.55, categoryPercentage: 0.8
+            },
+            {
+                type: 'line', label: '體溫 (°C)', data: shown.map(r => r.temp), yAxisID: 'yTemp',
+                borderColor: '#ef4444', backgroundColor: '#ef4444', borderWidth: 2.5,
+                pointRadius: 5, pointHoverRadius: 7, tension: 0.25, order: 1,
+                pointBackgroundColor: shown.map(r => tempColor(r.temp)), pointBorderColor: '#fff', pointBorderWidth: 2
+            }
+        ];
+        chart.options.plugins.legend.labels.generateLabels = chart => [
+            { text: '體溫 (°C)・左軸', fillStyle: '#ef4444', strokeStyle: '#ef4444', pointStyle: 'circle', datasetIndex: 1 },
+            { text: '不舒服程度 (1–10)・右軸', fillStyle: 'rgba(99, 132, 255, 0.35)', strokeStyle: 'rgba(99, 132, 255, 0.6)', pointStyle: 'rect', datasetIndex: 0 }
+        ];
+        chart.options.plugins.tooltip = {
+            callbacks: {
+                label: ctx => ctx.dataset.yAxisID === 'yTemp'
+                    ? `體溫：${Number(ctx.parsed.y).toFixed(1)} °C（${classifyTemp(Number(ctx.parsed.y)).label.replace(/[（）]/g, '')}）`
+                    : `不舒服程度：${ctx.parsed.y} / 10`
+            }
+        };
+        const temps = shown.map(r => r.temp);
+        chart.options.scales = {
+            x: { grid: { display: false }, ticks: { autoSkip: true, maxRotation: 0 } },
+            yTemp: { type: 'linear', position: 'left', min: Math.min(35, Math.floor(Math.min(...temps))), max: Math.max(41, Math.ceil(Math.max(...temps))), ticks: { stepSize: 1, callback: v => `${v}°` } },
+            ySev: { type: 'linear', position: 'right', min: 0, max: 10, grid: { drawOnChartArea: false }, ticks: { stepSize: 2 } }
+        };
+        if (title) title.innerHTML = '體溫與不舒服程度變化 <small class="chart-sub">（依量測時間排序，最多顯示最近 14 筆）</small>';
+        return shown.length;
+    }
+
+    document.querySelectorAll('.chart-switch-btn').forEach(btn => {
+        btn.addEventListener('click', () => {
+            chartMode = btn.dataset.chart === 'bp' ? 'bp' : 'vitals';
+            document.querySelectorAll('.chart-switch-btn').forEach(b => {
+                const on = b === btn;
+                b.classList.toggle('active', on);
+                b.setAttribute('aria-pressed', String(on));
+            });
+            updateDashboard();
+        });
+    });
+
+    function updateDashboard() {
+        const records = sortedRecords();
+        const body = $('records-body');
+        const empty = $('records-empty');
+        const has = records.length > 0;
+        body?.classList.toggle('hidden', !has);
+        empty?.classList.toggle('hidden', has);
+        ['export-csv-btn', 'export-json-btn'].forEach(id => { const b = $(id); if (b) b.disabled = !has; });
+
+        const setText = (id, t) => { const el = $(id); if (el) el.textContent = t; };
+        if (!has) {
+            setText('latest-temp', '尚無紀錄'); setText('avg-temp', '尚無紀錄');
+            setText('latest-severity', '尚無紀錄'); setText('record-count', '0 筆');
+            setText('latest-temp-note', '請先到「症狀諮詢與分診」記錄體溫');
+            setText('avg-temp-trend', '—'); setText('latest-severity-note', '—'); setText('record-range', '—');
             return;
         }
-        const validLogs = userRecordLogs.filter(l => Number.isFinite(Number(l.temp)) && Number.isFinite(Number(l.severity)));
-        if (!validLogs.length) return;
-        const temps = validLogs.map(l => Number(l.temp));
-        const severities = validLogs.map(l => Number(l.severity));
-        const avgT = (temps.reduce((a, b) => a + b, 0) / temps.length).toFixed(1);
-        const avgS = (severities.reduce((a, b) => a + b, 0) / severities.length).toFixed(1);
-        const latest = validLogs.at(-1);
-        if (avgTempEl) avgTempEl.textContent = `${avgT} °C`;
-        if (avgTempTrend) avgTempTrend.textContent = '即時監測中';
-        if (avgSeverityEl) avgSeverityEl.textContent = `${avgS} / 10`;
-        if (avgSeverityTrend) avgSeverityTrend.textContent = Number(avgS) > 6 ? '⚠️ 症狀偏重' : '✓ 狀況穩定';
-        if (latestTimeEl) latestTimeEl.textContent = `${latest.time} (${latest.temp}°C)`;
-        if (window.tempChartObj && window.severityChartObj) {
-            const labels = validLogs.map(l => l.time);
-            window.tempChartObj.data.labels = labels;
-            window.tempChartObj.data.datasets[0].data = temps;
-            window.tempChartObj.update();
-            window.severityChartObj.data.labels = labels;
-            window.severityChartObj.data.datasets[0].data = severities;
-            window.severityChartObj.update();
+        const latest = records.at(-1);
+        const weekAgo = Date.now() - 7 * 86400000;
+        const week = records.filter(r => r.ts >= weekAgo);
+        const avgBase = week.length ? week : records;
+        const avg = avgBase.reduce((a, r) => a + r.temp, 0) / avgBase.length;
+        const feverCount = week.filter(r => r.temp >= 38).length;
+
+        setText('latest-temp', `${latest.temp.toFixed(1)} °C`);
+        setText('latest-temp-note', `${formatFriendlyTime(new Date(latest.ts), true)}｜${classifyTemp(latest.temp).label.replace(/[（）]/g, '')}`);
+        setText('avg-temp', `${avg.toFixed(1)} °C`);
+        setText('avg-temp-trend', week.length ? `共 ${week.length} 筆，其中 ${feverCount} 筆 ≥ 38°C` : '近 7 天無紀錄，改以全部紀錄計算');
+        setText('latest-severity', `${latest.severity} / 10`);
+        setText('latest-severity-note', latest.severity >= 7 ? '⚠️ 不舒服程度偏高' : latest.severity >= 4 ? '中等程度' : '✓ 程度輕微');
+        setText('record-count', `${records.length} 筆`);
+        setText('record-range', `${formatFriendlyTime(new Date(records[0].ts), true)} ～ ${formatFriendlyTime(new Date(latest.ts), true)}`);
+
+        // 明細表（最新在上）
+        const tbody = $('record-table-body');
+        if (tbody) {
+            tbody.innerHTML = [...records].reverse().map(r => {
+                const c = classifyTemp(r.temp);
+                const bp = hasBp(r) ? classifyBp(r.systolic, r.diastolic) : null;
+                return `<tr data-id="${escapeHtml(r.id)}">
+                    <td class="cell-time">${escapeHtml(formatTableTime(new Date(r.ts)))}${r.sample ? ' <span class="sample-tag">範例</span>' : ''}</td>
+                    <td><span class="temp-badge tone-${c.key}">${r.temp.toFixed(1)}°C</span></td>
+                    <td>${bp ? `<span class="bp-badge bp-${bp.key}" title="${escapeHtml(bp.label)}">${r.systolic}/${r.diastolic}</span>` : '<span class="bp-none">—</span>'}</td>
+                    <td>${r.severity} / 10</td>
+                    <td class="row-actions">
+                        <button type="button" class="icon-btn" data-edit="${escapeHtml(r.id)}" aria-label="編輯這筆紀錄" title="編輯">✏️</button>
+                        <button type="button" class="icon-btn danger" data-del="${escapeHtml(r.id)}" aria-label="刪除這筆紀錄" title="刪除">🗑️</button>
+                    </td>
+                </tr>`;
+            }).join('');
+        }
+
+        ensureChart();
+        const chart = window.healthChartObj;
+        if (chart) {
+            const shown = records.slice(-14);
+            chart.data.labels = shown.map(r => formatFriendlyTime(new Date(r.ts)));
+            applyChartMode(chart, shown);
+            chart.update();
         }
     }
 
     $('add-record-btn')?.addEventListener('click', () => {
-        const temp = Number.parseFloat($('temp')?.value);
-        const severity = Number.parseInt($('severity')?.value, 10);
-        if (!Number.isFinite(temp) || temp < 30 || temp > 45) {
-            alert('請輸入有效體溫，例如 36.5。'); return;
+        const temp = Number.parseFloat(tempInput?.value);
+        const severity = Number.parseInt(severityInput?.value, 10);
+        if (!Number.isFinite(temp) || temp < 34 || temp > 43) {
+            showToast('請輸入有效體溫（34.0 ~ 43.0°C）。', 'error');
+            tempInput?.focus();
+            return;
         }
-        if (!Number.isInteger(severity) || severity < 0 || severity > 10) {
-            alert('症狀程度必須介於 0 到 10。'); return;
-        }
+        const bp = readBpInputs();
+        if (bp.error) { showToast(bp.error, 'error'); return; }
         const dateObj = recordTimeInput?.value ? new Date(recordTimeInput.value) : new Date();
-        const formattedTime = `${dateObj.getFullYear()}/${dateObj.getMonth() + 1}/${dateObj.getDate()} ${String(dateObj.getHours()).padStart(2, '0')}:${String(dateObj.getMinutes()).padStart(2, '0')}`;
-        userRecordLogs.push({ temp, severity, time: formattedTime });
-        localStorage.setItem('medical_record_logs', JSON.stringify(userRecordLogs));
-        updateDashboardAndCharts();
-        alert(`✅ 成功新增健康紀錄！\n時間：${formattedTime}\n體溫：${temp}°C\n症狀程度：${severity}分`);
+        const ts = Number.isNaN(dateObj.getTime()) ? Date.now() : dateObj.getTime();
+        const rec = { id: `r${Date.now()}${Math.floor(Math.random() * 1000)}`, temp: Math.round(temp * 10) / 10, severity, ts };
+        if (bp.sys !== null) { rec.systolic = bp.sys; rec.diastolic = bp.dia; }
+        userRecordLogs.push(rec);
+        saveRecords();
+        updateDashboard();
+        showToast(`已記錄：${formatFriendlyTime(new Date(ts), true)}｜${temp.toFixed(1)}°C｜不舒服程度 ${severity} 分${bp.sys !== null ? `｜血壓 ${bp.sys}/${bp.dia}` : ''}`);
+        if (bp.sys !== null) {
+            if ($('bp-sys')) $('bp-sys').value = '';
+            if ($('bp-dia')) $('bp-dia').value = '';
+            updateBpStatus();
+        }
     });
 
-    // 7. 快捷衛教指引
-    let selectedCardSymptom = '發燒流鼻水';
-    let currentRecommendedDept = '一般內科 / 耳鼻喉科';
-    const tagBtns = document.querySelectorAll('.tag-btn');
-    tagBtns.forEach(btn => {
-        if (btn.dataset.symptom === selectedCardSymptom) btn.classList.add('active-tag');
+    // ---------- 血壓（選填） ----------
+    function updateBpStatus() {
+        const el = $('bp-status');
+        if (!el) return;
+        const sv = $('bp-sys')?.value.trim() || '', dv = $('bp-dia')?.value.trim() || '';
+        if (!sv && !dv) { el.textContent = ''; el.className = 'bp-status'; return; }
+        const sys = Number(sv), dia = Number(dv);
+        if (!sv || !dv || !Number.isFinite(sys) || !Number.isFinite(dia)) { el.textContent = '請填寫兩項'; el.className = 'bp-status bp-muted'; return; }
+        if (sys < 60 || sys > 250 || dia < 30 || dia > 160) { el.textContent = '數值超出範圍'; el.className = 'bp-status bp-high'; return; }
+        const c = classifyBp(sys, dia);
+        el.textContent = c.label;
+        el.className = `bp-status bp-${c.key}`;
+    }
+    function readBpInputs() {
+        const fields = $('bp-fields');
+        const sv = $('bp-sys')?.value.trim() || '', dv = $('bp-dia')?.value.trim() || '';
+        if (!fields || fields.classList.contains('hidden') || (!sv && !dv)) return { sys: null, dia: null };
+        const sys = Number(sv), dia = Number(dv);
+        if (!sv || !dv) return { error: '血壓請同時填寫收縮壓與舒張壓，或清空兩欄不記錄血壓。' };
+        if (!Number.isInteger(sys) || sys < 60 || sys > 250) { $('bp-sys')?.focus(); return { error: '收縮壓請輸入 60 ~ 250 mmHg 的整數。' }; }
+        if (!Number.isInteger(dia) || dia < 30 || dia > 160) { $('bp-dia')?.focus(); return { error: '舒張壓請輸入 30 ~ 160 mmHg 的整數。' }; }
+        if (dia >= sys) return { error: '舒張壓應小於收縮壓，請再確認血壓數值。' };
+        return { sys, dia };
+    }
+    $('bp-toggle-btn')?.addEventListener('click', () => {
+        const fields = $('bp-fields');
+        const btn = $('bp-toggle-btn');
+        if (!fields) return;
+        const open = fields.classList.contains('hidden');
+        fields.classList.toggle('hidden', !open);
+        btn?.setAttribute('aria-expanded', String(open));
+        if (btn) btn.textContent = open ? '－ 收合血壓（選填）' : '＋ 同時記錄血壓（選填）';
+        if (open) $('bp-sys')?.focus();
+        else {
+            if ($('bp-sys')) $('bp-sys').value = '';
+            if ($('bp-dia')) $('bp-dia').value = '';
+            updateBpStatus();
+        }
+    });
+    ['bp-sys', 'bp-dia'].forEach(id => $(id)?.addEventListener('input', updateBpStatus));
+
+    // 刪除
+    $('record-table-body')?.addEventListener('click', e => {
+        const del = e.target.closest('[data-del]');
+        const edit = e.target.closest('[data-edit]');
+        if (del) {
+            const idx = userRecordLogs.findIndex(r => r.id === del.dataset.del);
+            if (idx < 0) return;
+            const removed = userRecordLogs[idx];
+            userRecordLogs.splice(idx, 1);
+            saveRecords();
+            updateDashboard();
+            showToast(`已刪除 ${formatFriendlyTime(new Date(removed.ts), true)} 的紀錄。`, 'info');
+        } else if (edit) {
+            openEditModal(edit.dataset.edit);
+        }
+    });
+
+    // 編輯彈窗
+    const editModal = $('edit-record-modal');
+    let editingId = null;
+    function openEditModal(id) {
+        const r = userRecordLogs.find(x => x.id === id);
+        if (!r || !editModal) return;
+        editingId = id;
+        $('edit-time').value = toLocalInputValue(new Date(r.ts));
+        $('edit-temp').value = r.temp.toFixed(1);
+        $('edit-severity').value = r.severity;
+        $('edit-sys').value = hasBp(r) ? r.systolic : '';
+        $('edit-dia').value = hasBp(r) ? r.diastolic : '';
+        $('edit-error').classList.add('hidden');
+        editModal.classList.remove('hidden');
+        $('edit-temp').focus();
+    }
+    function closeEditModal() { editModal?.classList.add('hidden'); editingId = null; }
+    $('edit-cancel-btn')?.addEventListener('click', closeEditModal);
+    $('edit-record-form')?.addEventListener('submit', e => {
+        e.preventDefault();
+        const r = userRecordLogs.find(x => x.id === editingId);
+        const err = $('edit-error');
+        const t = Number.parseFloat($('edit-time').value ? new Date($('edit-time').value).getTime() : NaN);
+        const temp = Number.parseFloat($('edit-temp').value);
+        const sev = Number.parseInt($('edit-severity').value, 10);
+        let msg = '';
+        if (!r) msg = '找不到這筆紀錄。';
+        else if (!Number.isFinite(t)) msg = '請選擇量測時間。';
+        else if (!Number.isFinite(temp) || temp < 34 || temp > 43) msg = '體溫請輸入 34.0 ~ 43.0°C。';
+        else if (!Number.isFinite(sev) || sev < 1 || sev > 10) msg = '不舒服程度請輸入 1 ~ 10。';
+        const sv = $('edit-sys').value.trim(), dv = $('edit-dia').value.trim();
+        const sys = Number(sv), dia = Number(dv);
+        if (!msg && (sv || dv)) {
+            if (!sv || !dv) msg = '血壓請同時填寫收縮壓與舒張壓，或兩欄都留空。';
+            else if (!Number.isInteger(sys) || sys < 60 || sys > 250) msg = '收縮壓請輸入 60 ~ 250 mmHg 的整數。';
+            else if (!Number.isInteger(dia) || dia < 30 || dia > 160) msg = '舒張壓請輸入 30 ~ 160 mmHg 的整數。';
+            else if (dia >= sys) msg = '舒張壓應小於收縮壓，請再確認血壓數值。';
+        }
+        if (msg) { err.textContent = msg; err.classList.remove('hidden'); return; }
+        r.ts = t; r.temp = Math.round(temp * 10) / 10; r.severity = sev;
+        if (sv && dv) { r.systolic = sys; r.diastolic = dia; } else { delete r.systolic; delete r.diastolic; }
+        saveRecords();
+        closeEditModal();
+        updateDashboard();
+        showToast('已儲存修改。');
+    });
+
+    // 匯出
+    function download(filename, content, mime) {
+        const blob = new Blob([content], { type: mime });
+        const a = document.createElement('a');
+        a.href = URL.createObjectURL(blob);
+        a.download = filename;
+        document.body.appendChild(a);
+        a.click();
+        setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 500);
+    }
+    function stamp() { const d = new Date(); return `${d.getFullYear()}${pad(d.getMonth() + 1)}${pad(d.getDate())}`; }
+    $('export-csv-btn')?.addEventListener('click', () => {
+        const rows = sortedRecords();
+        if (!rows.length) return showToast('目前沒有紀錄可匯出。', 'info');
+        const csv = '\uFEFF' + ['量測時間,體溫(°C),收縮壓(mmHg),舒張壓(mmHg),不舒服程度(1-10),體溫狀態'].concat(rows.map(r => {
+            const d = new Date(r.ts);
+            return [`${d.getFullYear()}/${pad(d.getMonth() + 1)}/${pad(d.getDate())} ${pad(d.getHours())}:${pad(d.getMinutes())}`, r.temp.toFixed(1), hasBp(r) ? r.systolic : '', hasBp(r) ? r.diastolic : '', r.severity, classifyTemp(r.temp).label.replace(/[（）]/g, '')].join(',');
+        })).join('\r\n');
+        download(`健康紀錄_${stamp()}.csv`, csv, 'text/csv;charset=utf-8');
+        showToast(`已匯出 ${rows.length} 筆紀錄（CSV）。`);
+    });
+    $('export-json-btn')?.addEventListener('click', () => {
+        const rows = sortedRecords();
+        if (!rows.length) return showToast('目前沒有紀錄可匯出。', 'info');
+        download(`健康紀錄_${stamp()}.json`, JSON.stringify(rows.map(r => ({ measuredAt: toLocalInputValue(new Date(r.ts)), temp: r.temp, systolic: hasBp(r) ? r.systolic : null, diastolic: hasBp(r) ? r.diastolic : null, severity: r.severity })), null, 2), 'application/json');
+        showToast(`已匯出 ${rows.length} 筆紀錄（JSON）。`);
+    });
+
+    // 範例紀錄
+    function loadSampleRecords() {
+        const now = new Date();
+        const mk = (daysAgo, h, m, temp, severity, systolic, diastolic) => {
+            const d = new Date(now.getFullYear(), now.getMonth(), now.getDate() - daysAgo, h, m);
+            return { id: `s${Date.now()}${daysAgo}${h}`, temp, severity, ts: d.getTime(), sample: true, systolic, diastolic };
+        };
+        userRecordLogs = userRecordLogs.filter(r => !r.sample).concat([
+            mk(4, 8, 10, 36.6, 2, 112, 72), mk(3, 21, 30, 37.4, 3, 118, 76), mk(2, 9, 0, 38.1, 5, 124, 82),
+            mk(2, 21, 0, 38.6, 7, 131, 86), mk(1, 8, 30, 37.9, 5, 126, 80), mk(1, 20, 15, 37.3, 3, 119, 77), mk(0, 9, 5, 36.8, 2, 115, 74)
+        ]);
+        saveRecords();
+        updateDashboard();
+        showToast('已載入 7 筆範例紀錄（標示「範例」），可隨時刪除。', 'info');
+    }
+    $('load-sample-records-btn')?.addEventListener('click', loadSampleRecords);
+    $('load-sample-records-btn-2')?.addEventListener('click', loadSampleRecords);
+
+    normalizeRecords();
+
+    // ---------- 6. 症狀多選、加權分診與建議卡 ----------
+    const emergencyModal = $('emergency-modal');
+    let currentDept = '一般內科 / 家醫科';
+
+    const DEPTS = {
+        ent: { name: '耳鼻喉科 / 一般家醫科', summary: '可能有上呼吸道感染（感冒／流感），建議多喝水、多休息。', guide: '若持續高燒超過 38.5°C、呼吸急促或極度虛弱，請盡快就醫。' },
+        gi: { name: '腸胃肝膽科', summary: '可能與胃酸逆流或腸胃不適有關，建議清淡飲食、避免刺激性食物。', guide: '若出現劇烈腹痛、吐血、黑便或持續嘔吐，請盡快就醫。' },
+        ortho: { name: '骨科 / 復健科', summary: '可能為軟組織扭傷或關節發炎，建議適度休息，受傷初期可冰敷。', guide: '若關節變形、無法承重、明顯腫脹或麻木，請盡快就醫。' },
+        general: { name: '一般內科 / 家醫科', summary: '目前症狀較不明確，建議先由家醫科或一般內科整體評估。', guide: '若症狀持續加重、發燒不退或出現新的不舒服，請就醫評估。' },
+        emergency: { name: '急診科', summary: '偵測到可能的危險徵兆，需優先排除急重症。', guide: '請勿自行開車，立即撥打 119 或由家人陪同前往急診室。' }
+    };
+    // 症狀按鈕 -> 各科別權重
+    const CHIP_WEIGHTS = {
+        '發燒': { ent: 2 }, '咳嗽': { ent: 3 }, '流鼻水': { ent: 3 }, '喉嚨痛': { ent: 3 },
+        '頭痛': { ent: 1, general: 1 }, '肌肉痠痛': { ent: 1, general: 1 },
+        '胃痛胃酸逆流': { gi: 4 }, '關節扭傷腫脹': { ortho: 4 }
+    };
+    // 文字描述關鍵字 -> 權重
+    const TEXT_WEIGHTS = [
+        [/咳嗽|咳痰|有痰/, 'ent', 2], [/流鼻水|鼻塞|打噴嚏/, 'ent', 2], [/喉嚨痛|喉嚨癢|喉嚨不舒服|喉嚨卡|喉嚨腫|喉嚨/, 'ent', 1.5],
+        [/感冒|流感|發燒|發熱/, 'ent', 1], [/頭痛|頭暈|肌肉痠痛|全身痠痛/, 'ent', 0.5],
+        [/胃痛|胃酸|逆流|腹痛|肚子痛|腹瀉|拉肚子|噁心|嘔吐|想吐/, 'gi', 3],
+        [/扭傷|拉傷|關節|腫脹|骨折|跌倒|撞到|腰痠|膝蓋/, 'ortho', 3]
+    ];
+    // 危險徵兆（優先級 1）
+    const RED_FLAGS = [
+        [/胸痛|胸口痛|胸悶痛/, '胸痛'], [/呼吸困難|喘不過氣|呼吸急促|無法呼吸/, '呼吸困難'],
+        [/昏厥|昏倒|昏過去|暈倒|失去意識/, '昏厥'], [/單側無力|半邊無力|一邊無力|手腳無力|臉歪|嘴歪|口齒不清|說話不清/, '單側無力或疑似中風徵兆'],
+        [/大量出血|血流不止|止不住血/, '大量出血'], [/意識不清|意識模糊|叫不醒|昏迷/, '意識不清']
+    ];
+
+    function getSelectedSymptoms() {
+        return Array.from(document.querySelectorAll('#symptom-tags .chip-btn.active')).map(b => b.dataset.symptom);
+    }
+
+    function triage(text = '') {
+        const selected = getSelectedSymptoms();
+        const temp = Number.parseFloat(tempInput?.value);
+        const severity = Number.parseInt(severityInput?.value, 10) || 1;
+        const combined = `${selected.join(' ')} ${text}`;
+        const flags = RED_FLAGS.filter(([re]) => re.test(combined)).map(([, name]) => name);
+        if (selected.includes('胸痛呼吸困難') && !flags.includes('胸痛') && !flags.includes('呼吸困難')) flags.push('胸痛／呼吸困難');
+        if (Number.isFinite(temp) && temp >= 40) flags.push(`高燒 ${temp}°C`);
+        if (flags.length) {
+            return { emergency: true, deptKey: 'emergency', dept: DEPTS.emergency.name, flags, selected, temp, severity, scores: {} };
+        }
+        const scores = { ent: 0, gi: 0, ortho: 0, general: 0.5 };
+        selected.forEach(s => Object.entries(CHIP_WEIGHTS[s] || {}).forEach(([k, w]) => { scores[k] += w; }));
+        TEXT_WEIGHTS.forEach(([re, k, w]) => { if (re.test(text)) scores[k] += w; });
+        if (Number.isFinite(temp) && temp >= 37.5) scores.ent += 1;
+        const ranked = Object.entries(scores).sort((a, b) => b[1] - a[1]);
+        const top = ranked[0][0];
+        let dept = DEPTS[top].name;
+        // 第二名分數接近時，一併列出
+        if (top !== 'general' && ranked[1][1] >= ranked[0][1] * 0.6 && ranked[1][0] !== 'general') dept += `（次選：${DEPTS[ranked[1][0]].name}）`;
+        return { emergency: false, deptKey: top, dept, flags, selected, temp, severity, scores };
+    }
+
+    function updateTipCard(result, symptomsText) {
+        const ul = $('advice-bullet-list');
+        if (!ul) return;
+        const info = DEPTS[result.deptKey];
+        let guide = info.guide;
+        if (!result.emergency && Number.isFinite(result.temp) && result.temp >= 38.5) guide = `目前體溫 ${result.temp}°C 偏高，請多補充水分、多休息並密切觀察；${guide}`;
+        if (!result.emergency && result.severity >= 8) guide += ' 不舒服程度偏高，建議今天就安排就醫。';
+        const summary = result.emergency
+            ? `偵測到危險徵兆（${result.flags.join('、')}），需優先排除急重症。`
+            : info.summary;
+        const selectedText = symptomsText || (result.selected.length ? result.selected.join('、') : '尚未選取');
+        ul.innerHTML = `
+            <li><strong>症狀初步評估：</strong>${escapeHtml(summary)}（已選：${escapeHtml(selectedText)}）</li>
+            <li><strong>建議看診科別：</strong>${escapeHtml(result.dept)}</li>
+            <li><strong>就醫指引：</strong>${escapeHtml(guide)}</li>
+        `;
+        ul.closest('.tip-card')?.classList.toggle('tip-emergency', result.emergency);
+    }
+
+    function updateEducation(result) {
+        if ($('preset-dept')) $('preset-dept').textContent = result.dept;
+        if ($('preset-level')) $('preset-level').textContent = result.emergency ? '⚠️ 建議立即至【急診室】或撥打 119' : '建議先至【基層診所】評估';
+        const tempText = Number.isFinite(result.temp) ? `${result.temp}°C` : '未提供';
+        if ($('preset-checklist')) {
+            $('preset-checklist').innerHTML = `
+                <li>✓ 攜帶健保卡與身分證件</li>
+                <li>✓ 記錄體溫變化（目前 ${escapeHtml(tempText)}）</li>
+                <li>✓ 整理目前服用的藥物清單</li>
+            `;
+        }
+        if ($('preset-script')) {
+            const what = result.selected.join('、') || '身體不適';
+            $('preset-script').textContent = `「醫師您好，我目前有${what}，體溫約 ${tempText}，想請醫師協助評估。」`;
+        }
+    }
+
+    function refreshAdvice(text = '') {
+        const result = triage(text);
+        currentDept = result.dept;
+        updateTipCard(result);
+        updateEducation(result);
+        renderClinics(result);
+        return result;
+    }
+
+    document.querySelectorAll('#symptom-tags .chip-btn').forEach(btn => {
         btn.addEventListener('click', () => {
-            tagBtns.forEach(b => b.classList.remove('active-tag'));
-            btn.classList.add('active-tag');
-            selectedCardSymptom = btn.dataset.symptom;
+            const on = btn.classList.toggle('active');
+            btn.setAttribute('aria-pressed', on ? 'true' : 'false');
+            refreshAdvice();
+            if (btn.dataset.symptom === '胸痛呼吸困難' && on) openEmergency(btn);
         });
     });
 
-    $('generate-preset-btn')?.addEventListener('click', () => {
-        const temp = Number.parseFloat($('temp')?.value);
-        const shownTemp = Number.isFinite(temp) ? temp : '未提供';
-        let level, checklist, script;
-        if (selectedCardSymptom === '胸痛呼吸困難') {
-            currentRecommendedDept = '急診科 / 心臟內科';
-            level = '⚠️ 建議立即至【區域醫院或醫學中心急診室】';
-            checklist = `<li>✓ 保持冷靜，立即由家人陪同、叫救護車或前往急診</li><li>✓ 記錄發作持續時間（目前體溫：${shownTemp}°C）</li><li>✓ 攜帶健保卡與身分證</li>`;
-            script = '「醫師您好，我突然感到明顯胸痛與呼吸困難，請協助評估急症狀況。」';
-        } else if (selectedCardSymptom === '胃痛胃酸逆流') {
-            currentRecommendedDept = '腸胃肝膽科';
-            level = '建議先至【基層診所】初步診斷';
-            checklist = `<li>✓ 記錄腹痛位置與發作時間</li><li>✓ 紀錄體溫（目前：${shownTemp}°C）</li><li>✓ 整理服用藥物清單</li>`;
-            script = '「醫師您好，我近期有胃痛與胃酸逆流，想請醫師協助評估。」';
-        } else if (selectedCardSymptom === '關節扭傷腫脹') {
-            currentRecommendedDept = '骨科 / 復健科';
-            level = '建議先至【基層診所】初步診斷';
-            checklist = '<li>✓ 局部休息、冰敷及適當固定</li><li>✓ 紀錄受傷經過與活動受限狀況</li><li>✓ 攜帶健保卡</li>';
-            script = '「醫師您好，我因關節扭傷導致腫脹疼痛，想請醫師協助評估。」';
-        } else {
-            currentRecommendedDept = '耳鼻喉科 / 一般內科';
-            level = '建議先至【基層診所】初步診斷';
-            checklist = `<li>✓ 攜帶健保卡與身分證件</li><li>✓ 紀錄體溫與發燒時間（目前：${shownTemp}°C）</li><li>✓ 整理服用藥物清單</li>`;
-            script = `「醫師您好，我從昨天開始出現喉嚨痛與流鼻水，目前體溫約 ${shownTemp}°C，想請醫師協助診治。」`;
-        }
-        if ($('preset-dept')) $('preset-dept').textContent = currentRecommendedDept;
-        if ($('preset-level')) $('preset-level').textContent = level;
-        if ($('preset-checklist')) $('preset-checklist').innerHTML = checklist;
-        if ($('preset-script')) $('preset-script').textContent = script;
-        $('standard-education-card')?.classList.remove('hidden');
-        addHistoryRecord(`快捷查詢：${selectedCardSymptom}`, currentRecommendedDept);
-        renderClinicsByDept(currentRecommendedDept);
-    });
-
-    // 8. AI 對話與 Gemini API
-    const chatMessages = $('chat-messages');
+    // ---------- 範例資料 ----------
     const chatInput = $('chat-input');
+    function updateCharCount() {
+        const c = $('char-count');
+        if (c && chatInput) c.textContent = String(chatInput.value.length);
+        c?.parentElement?.classList.toggle('near-limit', (chatInput?.value.length || 0) >= 450);
+    }
+
+    // ---------- 7. AI 對話與分析 ----------
+    const chatMessages = $('chat-messages');
     const sendBtn = $('send-btn');
-    const emergencyModal = $('emergency-modal');
+    const SEND_LABEL = sendBtn ? sendBtn.innerHTML : '';
+
+    chatInput?.addEventListener('input', updateCharCount);
+    updateCharCount();
+
+    function appendAiMessage(title, text) {
+        if (!chatMessages) return null;
+        const row = document.createElement('div');
+        row.className = 'msg-row ai';
+        const lines = String(text ?? '').split('\n').filter(Boolean);
+        row.innerHTML = `
+            <div class="bot-badge" aria-hidden="true">🤖</div>
+            <div class="bot-bubble">
+                <div class="bot-title">${escapeHtml(title)}</div>
+                ${lines.map(line => `<p>${escapeHtml(line)}</p>`).join('')}
+            </div>`;
+        chatMessages.appendChild(row);
+        chatMessages.scrollTop = chatMessages.scrollHeight;
+        return row;
+    }
+
+    function appendUserMessage(text) {
+        if (!chatMessages) return;
+        const row = document.createElement('div');
+        row.className = 'msg-row user';
+        row.textContent = text;
+        chatMessages.appendChild(row);
+        chatMessages.scrollTop = chatMessages.scrollHeight;
+    }
 
     $('clear-chat-btn')?.addEventListener('click', () => {
-        if (chatMessages) chatMessages.innerHTML = '<div class="message system-msg">👨‍⚕️ 您好！我是 AI 醫療健康助手。請描述身體不適症狀，我將提供衛教與分診參考。此功能不能取代醫師診斷。</div>';
+        if (!chatMessages) return;
+        chatMessages.innerHTML = '';
+        appendAiMessage('智慧醫療小幫手（已連線）', '您好！對話已清除。請用平常說話的方式告訴我您目前最不舒服的地方。');
     });
 
-    function appendMessage(role, text) {
-        if (!chatMessages) return null;
-        const div = document.createElement('div');
-        div.className = `message ${role === 'user' ? 'user-msg' : role === 'loading' ? 'loading-msg' : 'ai-msg'}`;
-        div.textContent = text;
-        chatMessages.appendChild(div);
-        chatMessages.scrollTop = chatMessages.scrollHeight;
-        return div;
+    function fallbackReply(text, result) {
+        const temp = Number.isFinite(result.temp) ? `${result.temp}°C` : '未提供';
+        const what = text || result.selected.join('、') || '身體不適';
+        return `【建議就診科別】：${result.dept}\n【建議醫療層級】：${result.emergency ? '請立即前往急診或撥打 119' : '建議先至基層診所評估'}\n【看診前準備 CheckList】：\n• 攜帶健保卡與身分證\n• 記錄體溫變化（目前 ${temp}）\n【看診溝通小抄】：\n「醫師您好，我目前有${what}，體溫約 ${temp}，想請醫師協助評估。」\n※ 本回覆僅供衛教參考，不能取代醫師診斷。`;
     }
 
-    async function handleSend() {
-        const text = chatInput?.value.trim() || '';
-        if (!text || sendBtn?.disabled) return;
-        appendMessage('user', text);
-        chatInput.value = '';
-        if (text.includes('胸痛') || text.includes('呼吸困難')) emergencyModal?.classList.remove('hidden');
-        const loadingMsg = appendMessage('loading', 'AI 正在分析症狀...');
-        if (sendBtn) sendBtn.disabled = true;
-        try {
-            const responseText = userApiKey
-                ? await fetchGeminiResponse(text)
-                : `【提示】尚未輸入 Gemini API Key，以下為系統示範回覆：\n\n${getFallbackAnalysis(text)}`;
-            loadingMsg?.remove();
-            appendMessage('ai', responseText);
-            let dept = '一般內科 / 家醫科';
-            if (/[胃腹]|逆流/.test(text)) dept = '腸胃肝膽科';
-            if (/胸痛|呼吸|心悸/.test(text)) dept = '急診科 / 心臟內科';
-            if (/喉嚨|鼻|發燒/.test(text)) dept = '耳鼻喉科';
-            if (/腳|關節|扭傷/.test(text)) dept = '骨科 / 復健科';
-            currentRecommendedDept = dept;
-            addHistoryRecord(`AI 對話：${text.length > 18 ? `${text.substring(0, 18)}...` : text}`, dept);
-            renderClinicsByDept(dept);
-        } catch (error) {
-            loadingMsg?.remove();
-            console.error('Gemini API Error:', error);
-            appendMessage('ai', `⚠️ API 發生錯誤：${error.message}\n\n以下為備用醫療建議：\n\n${getFallbackAnalysis(text)}`);
-        } finally {
-            if (sendBtn) sendBtn.disabled = false;
-        }
+    function buildPrompt(text, selected) {
+        return `病人資料：${$('age')?.value || '未提供'}歲、${genderSelect?.value || '未提供'}、體溫 ${tempInput?.value || '未提供'}°C、嚴重度 ${severityInput?.value || '未提供'}/10、勾選症狀：${selected.join('、') || '無'}。\n病人描述：${text}`;
     }
 
-    sendBtn?.addEventListener('click', handleSend);
-    chatInput?.addEventListener('keydown', event => {
-        if (event.key === 'Enter' && !event.shiftKey) {
-            event.preventDefault();
-            handleSend();
-        }
-    });
+    function describeApiError(status, message) {
+        const m = String(message || '');
+        if (status === 400 && /api key not valid|API_KEY_INVALID/i.test(m)) return 'API Key 無效，請確認 script.js 最上方 GEMINI_API_KEY 是否完整貼上（不要有多餘空白）。';
+        if (status === 400) return `請求格式錯誤：${m}`;
+        if (status === 401 || status === 403) return 'API Key 沒有權限：可能是 Key 限制了網站來源（HTTP referrer）、未啟用 Generative Language API，或所在地區不支援。請到 Google AI Studio 檢查 Key 設定。';
+        if (status === 404) return '找不到指定的 Gemini 模型，請確認 script.js 最上方的 GEMINI_MODEL 名稱。';
+        if (status === 429) return '已超過 Gemini API 的使用額度或頻率限制，請稍後再試。';
+        if (status >= 500) return 'Gemini 伺服器暫時發生問題，請稍後再試。';
+        if (status === 0) return '無法連線到 Gemini：可能是網路不通、瀏覽器擴充功能阻擋，或直接以 file:// 開啟頁面。建議用本機伺服器（例如 python -m http.server）開啟，或改用後端代理 BACKEND_API_URL。';
+        return m || `HTTP ${status}`;
+    }
 
-    async function fetchGeminiResponse(userPrompt) {
-        const apiKey = userApiKey.trim();
-        if (!apiKey) throw new Error('尚未輸入 Gemini API Key');
-        const age = $('age')?.value || '未提供';
-        const gender = $('gender')?.value || '未提供';
-        const temp = $('temp')?.value || '未提供';
-        const severity = $('severity')?.value || '未提供';
+    function extractGeminiText(data) {
+        if (typeof data?.reply === 'string') return data.reply.trim();
+        const parts = data?.candidates?.[0]?.content?.parts || [];
+        return parts.map(p => p.text || '').join('').trim();
+    }
 
-        // 系統提示詞：限制不使用星號，規範排版格式與字數上限
-        const systemInstruction = `你是一位專業且細心的台灣醫療衛教與分診助手。
-請使用正體中文回答，嚴禁使用任何 Markdown 粗體符號（如 **），請改用條列與空格排版。
-請嚴格依照以下四個區塊格式進行完整輸出，確保內容詳盡且不被截斷：
-【建議就診科別】：
-【建議醫療層級】：
-【看診前準備 CheckList】：
-【看診溝通小抄】：
-不得宣稱完成診斷；若有胸痛、呼吸困難、意識異常或大量出血時，優先建議立即就醫或撥打 119。`;
-
-        const fullPrompt = `病患基本資料：${age}歲、${gender}、體溫${temp}°C、不適嚴重度 ${severity}/10。\n病患主訴：${userPrompt}`;
-        
-        // 使用支援 systemInstruction 的 v1beta 穩定端點
-        const url = `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key=${encodeURIComponent(apiKey)}`;
-        
+    async function postJson(url, body, headers = {}) {
         const controller = new AbortController();
-        const timeoutId = setTimeout(() => controller.abort(), 30000);
+        const timer = setTimeout(() => controller.abort(), 30000);
+        let res;
         try {
-            const response = await fetch(url, {
-                method: 'POST',
-                signal: controller.signal,
-                headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify({
-                    systemInstruction: { parts: [{ text: systemInstruction }] },
-                    contents: [{ role: 'user', parts: [{ text: fullPrompt }] }],
-                    generationConfig: { temperature: 0.3, maxOutputTokens: 8192 }
-                })
-            });
-            const rawText = await response.text();
-            let data;
-            try { data = JSON.parse(rawText); }
-            catch { throw new Error(`API 回傳內容不是 JSON，HTTP ${response.status}`); }
-            if (!response.ok) throw new Error(data.error?.message || data.error?.status || `HTTP ${response.status}`);
-            const answer = data.candidates?.[0]?.content?.parts?.map(p => p.text || '').join('').trim();
-            if (answer) return answer;
-            throw new Error(`API 未產生回答`);
-        } catch (error) {
-            if (error.name === 'AbortError') throw new Error('API 呼叫超過 30 秒');
-            throw error;
-        } finally { clearTimeout(timeoutId); }
-    }
-
-    function getFallbackAnalysis(desc) {
-        const temp = $('temp')?.value || '未提供';
-        if (/胸痛|呼吸困難/.test(desc)) {
-            return `【建議就診科別】：急診科 / 心臟內科
-【建議醫療層級】：⚠️ 建議立即前往急診，症狀嚴重時撥打 119
-【看診前準備 CheckList】：
-• 由他人陪同，避免自行駕車
-• 攜帶健保卡與身分證
-【看診溝通小抄】：
-「我突然出現胸痛或呼吸困難，請協助評估。」`;
+            res = await fetch(url, { method: 'POST', headers: { 'Content-Type': 'application/json', ...headers }, body: JSON.stringify(body), signal: controller.signal });
+        } catch (e) {
+            const err = new Error(e.name === 'AbortError' ? '連線逾時（超過 30 秒）' : '網路連線失敗');
+            err.status = 0;
+            err.hint = e.name === 'AbortError' ? 'Gemini 回應逾時，請稍後再試。' : describeApiError(0);
+            throw err;
+        } finally {
+            clearTimeout(timer);
         }
-        return `【建議就診科別】：一般內科 / 家醫科 / 耳鼻喉科
-【建議醫療層級】：建議先至基層診所評估
-【看診前準備 CheckList】：
-• 攜帶健保卡
-• 記錄體溫與症狀時間（目前體溫：${temp}°C）
-【看診溝通小抄】：
-「我最近感到身體不適（${desc}），目前體溫為 ${temp}°C，請協助評估。」`;
+        let data = {};
+        try { data = await res.json(); } catch { data = {}; }
+        if (!res.ok) {
+            const msg = data?.error?.message || data?.detail || `HTTP ${res.status}`;
+            console.error('[智慧就醫小幫手] API 錯誤', { url: url.replace(/key=[^&]+/, 'key=***'), status: res.status, message: msg, detail: data });
+            const err = new Error(`HTTP ${res.status}：${msg}`);
+            err.status = res.status;
+            err.hint = describeApiError(res.status, msg);
+            throw err;
+        }
+        return data;
     }
 
-    // 9. 附近醫療院所
-    const mockClinics = [
-        { name: '市立安康診所', dept: '耳鼻喉科 / 一般內科', phone: '(02) 2345-6789', distance: '350公尺 (步行5分鐘)', address: '新北市三重區重新路段' },
-        { name: '宏仁耳鼻喉科診所', dept: '耳鼻喉科', phone: '(02) 2987-6543', distance: '650公尺 (步行8分鐘)', address: '新北市三重區正義北路' },
-        { name: '健安腸胃科診所', dept: '腸胃肝膽科', phone: '(02) 2288-1234', distance: '800公尺 (步行10分鐘)', address: '新北市三重區三和路' },
-        { name: '新北市立聯合醫院 (三重院區)', dept: '急診科 / 內科 / 綜合', phone: '(02) 2982-9111', distance: '1.5公里 (車程5分鐘)', address: '新北市三重區新北大道一段' },
-        { name: '善美骨科專科診所', dept: '骨科 / 復健科', phone: '(02) 8981-1122', distance: '500公尺 (步行7分鐘)', address: '新北市三重區中正北路' }
-    ];
+    async function fetchGemini(text, selected) {
+        const systemInstruction = '你是親切、易懂的台灣醫療衛教與分診助手。請用正體中文回答，嚴禁使用星號（如 **），並依【建議就診科別】、【建議醫療層級】、【看診前準備 CheckList】、【看診溝通小抄】四段輸出。不得宣稱完成診斷。';
+        const prompt = buildPrompt(text, selected);
+        const profile = { age: $('age')?.value || '', gender: genderSelect?.value || '', temp: tempInput?.value || '', severity: severityInput?.value || '', symptoms: selected };
 
-    function renderClinicsByDept(targetDept) {
+        if (backendUrl) {
+            const data = await postJson(backendUrl, { message: prompt, text, profile, systemInstruction });
+            const answer = extractGeminiText(data);
+            if (!answer) throw Object.assign(new Error('後端未回傳內容'), { hint: '後端有回應，但找不到 reply 欄位或 Gemini 回答內容。' });
+            return answer;
+        }
+
+        const payload = {
+            systemInstruction: { parts: [{ text: systemInstruction }] },
+            contents: [{ role: 'user', parts: [{ text: prompt }] }],
+            generationConfig: { temperature: 0.3, maxOutputTokens: 2048 }
+        };
+        const models = [GEMINI_MODEL, ...GEMINI_MODEL_FALLBACKS].filter((m, i, arr) => m && arr.indexOf(m) === i);
+        let lastErr;
+        for (const model of models) {
+            const url = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent?key=${encodeURIComponent(activeApiKey)}`;
+            try {
+                const data = await postJson(url, payload);
+                const answer = extractGeminiText(data);
+                if (!answer) {
+                    const reason = data?.candidates?.[0]?.finishReason || data?.promptFeedback?.blockReason || '未知原因';
+                    throw Object.assign(new Error(`API 未產生回答（${reason}）`), { hint: `Gemini 沒有回傳文字（${reason}），可能是內容被安全設定過濾或輸出長度不足。` });
+                }
+                return answer;
+            } catch (err) {
+                lastErr = err;
+                if (err.status !== 404) throw err;
+                console.warn(`[智慧就醫小幫手] 模型 ${model} 無法使用（404），改試下一個模型`);
+            }
+        }
+        throw lastErr;
+    }
+
+    let analyzing = false;
+    async function handleAnalyze() {
+        if (analyzing || sendBtn?.disabled) return;
+        const selected = getSelectedSymptoms();
+        const raw = (chatInput?.value.trim() || '').slice(0, 500);
+        if (!raw && !selected.length) {
+            showToast('請先點選症狀，或在右下方輸入您的不舒服。', 'error');
+            chatInput?.focus();
+            return;
+        }
+        const text = raw || `已勾選症狀：${selected.join('、')}`;
+        const result = triage(raw);
+
+        appendUserMessage(text);
+        if (chatInput) chatInput.value = '';
+        updateCharCount();
+        if (result.emergency) openEmergency(sendBtn);
+
+        const loading = appendAiMessage('智慧醫療小幫手', '正在為您整理症狀與就醫建議...');
+        loading?.classList.add('loading-msg');
+        analyzing = true;
+        if (sendBtn) {
+            sendBtn.disabled = true;
+            sendBtn.classList.add('is-loading');
+            sendBtn.innerHTML = '<span class="spinner" aria-hidden="true"></span> AI 分析中，請稍候…';
+            sendBtn.setAttribute('aria-busy', 'true');
+        }
+        try {
+            let reply;
+            if (activeApiKey || backendUrl) reply = await fetchGemini(text, selected);
+            else {
+                await new Promise(r => setTimeout(r, 700)); // 示範模式也呈現分析中的狀態
+                reply = fallbackReply(raw, result);
+            }
+            loading?.remove();
+            appendAiMessage('智慧醫療小幫手（分析結果）', reply);
+            currentDept = result.dept;
+            updateTipCard(result, selected.join('、') || raw);
+            updateEducation(result);
+            addHistoryRecord(text.slice(0, 24), result.dept);
+            renderClinics(result);
+        } catch (err) {
+            loading?.remove();
+            console.error('[智慧就醫小幫手] AI 連線失敗：', err);
+            const hint = err.hint || err.message;
+            appendAiMessage('智慧醫療小幫手（備用建議）', `AI 連線失敗：${hint}\n（詳細錯誤：${err.message}）\n以下先提供內建參考建議：\n${fallbackReply(raw, result)}`);
+            showToast(`AI 連線失敗：${hint}`, 'error', 6000);
+            setApiBadge(backendUrl ? '後端 AI 連線失敗' : 'Gemini 連線失敗', 'disconnected');
+        } finally {
+            analyzing = false;
+            if (sendBtn) {
+                sendBtn.disabled = false;
+                sendBtn.classList.remove('is-loading');
+                sendBtn.innerHTML = SEND_LABEL;
+                sendBtn.removeAttribute('aria-busy');
+            }
+        }
+    }
+
+    sendBtn?.addEventListener('click', handleAnalyze);
+    chatInput?.addEventListener('keydown', e => {
+        if (e.key === 'Enter' && !e.shiftKey) {
+            e.preventDefault();
+            handleAnalyze();
+        }
+    });
+
+    // ---------- 8. 附近診所 ----------
+    const clinics = [
+        { name: '市立安康診所', dept: '耳鼻喉科 / 一般家醫科', district: '三重區', specs: ['ent', 'general'], phone: '(02) 2345-6789', lat: 25.0631, lng: 121.4870, addr: '新北市三重區重新路段' },
+        { name: '宏仁耳鼻喉科診所', dept: '耳鼻喉科', district: '三重區', specs: ['ent'], phone: '(02) 2987-6543', lat: 25.0685, lng: 121.4965, addr: '新北市三重區正義北路' },
+        { name: '健安腸胃科診所', dept: '腸胃肝膽科', district: '三重區', specs: ['gi'], phone: '(02) 2288-1234', lat: 25.0602, lng: 121.4940, addr: '新北市三重區三和路' },
+        { name: '新北市立聯合醫院 (三重院區)', dept: '急診科 / 綜合', district: '三重區', specs: ['emergency', 'general', 'ent', 'gi', 'ortho'], phone: '(02) 2982-9111', lat: 25.0553, lng: 121.4842, addr: '新北市三重區新北大道一段' },
+        { name: '善美骨科專科診所', dept: '骨科 / 復健科', district: '三重區', specs: ['ortho'], phone: '(02) 8981-1122', lat: 25.0640, lng: 121.4990, addr: '新北市三重區中正北路' }
+    ];
+    let userPos = null;
+    let lastResult = null;
+
+    function haversine(a, b) {
+        const R = 6371, toRad = x => x * Math.PI / 180;
+        const dLat = toRad(b.lat - a.lat), dLng = toRad(b.lng - a.lng);
+        const h = Math.sin(dLat / 2) ** 2 + Math.cos(toRad(a.lat)) * Math.cos(toRad(b.lat)) * Math.sin(dLng / 2) ** 2;
+        return 2 * R * Math.asin(Math.sqrt(h));
+    }
+    function fmtDist(km) { return km < 1 ? `${Math.round(km * 1000)} 公尺` : `${km.toFixed(1)} 公里`; }
+
+    function initClinicFilters() {
+        const sSel = $('clinic-specialty-filter');
+        if (sSel) [['ent', '耳鼻喉科'], ['gi', '腸胃肝膽科'], ['ortho', '骨科 / 復健科'], ['general', '家醫科 / 一般內科'], ['emergency', '急診']].forEach(([v, t]) => sSel.add(new Option(t, v)));
+        sSel?.addEventListener('change', () => renderClinics(lastResult));
+    }
+
+    function renderClinics(result) {
         const el = $('clinic-list');
         if (!el) return;
-        const keyword = targetDept.split('/')[0].trim();
-        let filtered = mockClinics.filter(c => c.dept.includes(keyword) || c.dept.includes('綜合'));
-        if (!filtered.length) filtered = mockClinics;
-        el.innerHTML = filtered.map(clinic => {
-            const mapUrl = `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(`${clinic.name} ${clinic.address}`)}`;
-            return `<div class="clinic-item"><div><h4>${escapeHtml(clinic.name)} <span class="tag-sm">${escapeHtml(clinic.dept)}</span></h4><p class="meta">📞 ${escapeHtml(clinic.phone)} | 📍 ${escapeHtml(clinic.address)}</p><p class="distance">距離：${escapeHtml(clinic.distance)}</p></div><a href="${mapUrl}" target="_blank" rel="noopener noreferrer" class="nav-btn">🗺️ Google 導航</a></div>`;
+        if (result) lastResult = result;
+        const r = lastResult;
+        const sFilter = $('clinic-specialty-filter')?.value || 'all';
+        let list = clinics.filter(c => (sFilter === 'all' || c.specs.includes(sFilter)));
+        const key = r ? r.deptKey : null;
+        list = list.map(c => ({ ...c, km: userPos ? haversine(userPos, c) : null, match: key ? c.specs.includes(key) : false }));
+        list.sort((a, b) => {
+            if (userPos) return a.km - b.km;
+            if (a.match !== b.match) return a.match ? -1 : 1;
+            return 0;
+        });
+        if (!list.length) {
+            el.innerHTML = '<div class="empty-note">這個條件目前沒有範例院所，請改用上方「在 Google 地圖搜尋附近診所」。</div>';
+            return;
+        }
+        el.innerHTML = list.map(c => {
+            const url = `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(`${c.name} ${c.addr}`)}`;
+            const dist = c.km != null ? `距離約 ${fmtDist(c.km)}` : '範例院所（三重區）';
+            return `
+                <div class="clinic-item${c.match ? ' recommended' : ''}">
+                    <div>
+                        <div class="clinic-name">${escapeHtml(c.name)}${c.match ? ' <span class="rec-tag">符合建議科別</span>' : ''}</div>
+                        <div class="clinic-meta">${escapeHtml(c.dept)}｜${escapeHtml(c.phone)}｜${escapeHtml(dist)}</div>
+                    </div>
+                    <a href="${url}" target="_blank" rel="noopener noreferrer" class="nav-link-btn">🗺️ 導航</a>
+                </div>`;
         }).join('');
     }
 
     $('get-location-btn')?.addEventListener('click', () => {
         const status = $('location-status');
-        if (!navigator.geolocation) { alert('瀏覽器不支援地理定位功能'); return; }
-        if (status) status.textContent = '狀態：正在取得目前位置...';
-        navigator.geolocation.getCurrentPosition(position => {
-            const lat = position.coords.latitude.toFixed(4);
-            const lng = position.coords.longitude.toFixed(4);
-            if (status) status.textContent = `狀態：定位成功！(緯度: ${lat}, 經度: ${lng}) 已載入「${currentRecommendedDept}」相關院所。`;
-            renderClinicsByDept(currentRecommendedDept);
+        const btn = $('get-location-btn');
+        if (!navigator.geolocation) {
+            if (status) status.textContent = '此瀏覽器不支援定位，請直接使用「在 Google 地圖搜尋附近診所」。';
+            return showToast('此瀏覽器不支援定位，請改用 Google 地圖搜尋。', 'info');
+        }
+        if (status) status.textContent = '正在取得您的位置…';
+        btn.disabled = true;
+        navigator.geolocation.getCurrentPosition(pos => {
+            btn.disabled = false;
+            userPos = { lat: pos.coords.latitude, lng: pos.coords.longitude };
+            const nearest = Math.min(...clinics.map(c => haversine(userPos, c)));
+            if (status) status.textContent = nearest > 10
+                ? `定位成功。您距離範例院所（三重區）最近也有約 ${fmtDist(nearest)}，建議直接用「在 Google 地圖搜尋附近診所」。`
+                : '定位成功，已依您目前的位置由近到遠排序範例院所。';
+            renderClinics(lastResult);
+            showToast('已依目前位置計算距離。', 'info');
         }, () => {
-            if (status) status.textContent = '狀態：無法取得定位，已載入預設院所。';
-            renderClinicsByDept(currentRecommendedDept);
-        }, { enableHighAccuracy: true, timeout: 10000, maximumAge: 60000 });
+            btn.disabled = false;
+            if (status) status.textContent = '無法取得定位（可能未允許位置權限），仍顯示三重區範例院所；可改用「在 Google 地圖搜尋附近診所」。';
+            showToast('無法取得定位，請改用 Google 地圖搜尋附近診所。', 'info');
+            renderClinics(lastResult);
+        }, { timeout: 10000, maximumAge: 60000 });
     });
-    renderClinicsByDept('耳鼻喉科');
 
-    // 10. 緊急警示彈窗
-    $('test-emergency-btn')?.addEventListener('click', () => emergencyModal?.classList.remove('hidden'));
-    $('close-modal-btn')?.addEventListener('click', () => emergencyModal?.classList.add('hidden'));
-
-    // 11. Chart.js 初始化
-    const tempCanvas = $('tempChart');
-    const severityCanvas = $('severityChart');
-    if (typeof Chart !== 'undefined' && tempCanvas && severityCanvas) {
-        window.tempChartObj = new Chart(tempCanvas.getContext('2d'), {
-            type: 'line', data: { labels: [], datasets: [{ label: '體溫 (°C)', data: [], borderColor: '#2b6cb0', backgroundColor: 'rgba(43,108,176,.1)', fill: true, tension: .3 }] },
-            options: { responsive: true, maintainAspectRatio: false, scales: { y: { min: 35.5, max: 39.5 } } }
-        });
-        window.severityChartObj = new Chart(severityCanvas.getContext('2d'), {
-            type: 'bar', data: { labels: [], datasets: [{ label: '嚴重度評分', data: [], backgroundColor: '#3182ce' }] },
-            options: { responsive: true, maintainAspectRatio: false, scales: { y: { min: 0, max: 10 } } }
-        });
-    } else {
-        console.warn('Chart.js 未載入，或找不到圖表 canvas。');
+    // ---------- 9. 彈窗與 Esc 關閉 ----------
+    let emergencyOpener = null;
+    function openEmergency(opener) {
+        if (!emergencyModal) return;
+        emergencyOpener = opener || document.activeElement;
+        emergencyModal.classList.remove('hidden');
+        $('close-modal-btn')?.focus();
     }
-    updateDashboardAndCharts();
+    function closeEmergency() {
+        emergencyModal?.classList.add('hidden');
+        if (emergencyOpener && typeof emergencyOpener.focus === 'function') emergencyOpener.focus();
+    }
+    $('test-emergency-btn')?.addEventListener('click', e => openEmergency(e.currentTarget));
+    $('close-modal-btn')?.addEventListener('click', closeEmergency);
+    [emergencyModal, editModal].forEach(m => m?.addEventListener('click', e => {
+        if (e.target !== m) return;
+        if (m === emergencyModal) closeEmergency(); else closeEditModal();
+    }));
+    document.addEventListener('keydown', e => {
+        if (e.key !== 'Escape') return;
+        if (editModal && !editModal.classList.contains('hidden')) return closeEditModal();
+        if (emergencyModal && !emergencyModal.classList.contains('hidden')) return closeEmergency();
+        const banner = $('usage-guide-banner');
+        if (banner && !banner.classList.contains('hidden')) {
+            banner.classList.add('hidden');
+            $('guide-toggle-btn')?.setAttribute('aria-expanded', 'false');
+        }
+    });
+
+    initClinicFilters();
+    refreshAdvice();
+    updateDashboard();
 });
+
+// 版面輔助：讓嚴重度滑桿已選取的區段顯示漸層色（不影響原有功能）
+(() => {
+    const slider = document.getElementById('severity');
+    if (!slider) return;
+    const paint = () => {
+        const min = Number(slider.min) || 1;
+        const max = Number(slider.max) || 10;
+        const pct = ((Number(slider.value) - min) / (max - min)) * 100;
+        slider.style.background = `linear-gradient(90deg, #facc15 0%, #f97316 ${pct}%, #e3e8ef ${pct}%, #e3e8ef 100%)`;
+    };
+    slider.addEventListener('input', paint);
+    paint();
+})();
