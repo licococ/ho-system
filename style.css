@@ -1,107 +1,229 @@
 :root {
-    --primary-color: #2b6cb0;
-    --primary-hover: #2c5282;
-    --danger-color: #e53e3e;
-    --warning-color: #dd6b20;
-    --success-color: #38a169;
-    --bg-color: #f7fafc;
-    --card-bg: #ffffff;
-    --text-color: #2d3748;
-    --border-color: #e2e8f0;
+    --bg: #eef3f8;
+    --surface: #ffffff;
+    --surface-soft: #f8fafc;
+    --border: #dde5ef;
+    --text: #1e293b;
+    --muted: #64748b;
+    --blue: #1877f2;
+    --blue-soft: #edf4ff;
+    --green-bg: #e7f6ee;
+    --green-text: #16794c;
+    --red: #dc2626;
+    --red-bg: #fef2f2;
+    --amber-bg: #fffbeb;
+    --amber-border: #fde68a;
+    --amber-text: #92400e;
+    --font-ui: "Microsoft JhengHei", "PingFang TC", "Noto Sans TC", -apple-system, BlinkMacSystemFont, sans-serif;
 }
 
 * {
     box-sizing: border-box;
     margin: 0;
     padding: 0;
-    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Microsoft JhengHei", sans-serif;
+    font-family: var(--font-ui);
 }
 
 html, body {
-    height: 100vh;
+    height: 100%;
+    background: var(--bg);
+    color: var(--text);
+    font-size: 13px;
+    line-height: 1.45;
+    -webkit-font-smoothing: antialiased;
+}
+
+button, input, textarea, select {
+    font-family: var(--font-ui);
+    color: inherit;
+}
+
+.sr-only {
+    position: absolute;
+    width: 1px;
+    height: 1px;
     overflow: hidden;
-    background-color: var(--bg-color);
-    color: var(--text-color);
+    clip: rect(0, 0, 0, 0);
 }
 
 .app-container {
+    max-width: 1280px;
+    height: 100vh;
+    margin: 0 auto;
+    padding: 10px 16px;
     display: flex;
     flex-direction: column;
-    height: 100vh;
-    max-width: 1300px;
-    margin: 0 auto;
-    padding: 15px;
+    gap: 8px;
+    overflow: hidden;
 }
 
-.app-header {
-    background: var(--card-bg);
-    padding: 12px 20px;
-    border-radius: 10px;
-    box-shadow: 0 2px 4px rgba(0,0,0,0.05);
-    margin-bottom: 12px;
-    flex-shrink: 0;
+.card {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 14px;
+    box-shadow: 0 2px 10px rgba(15, 23, 42, 0.04);
+}
+
+/* 頂部 */
+.top-banner {
+    padding: 9px 16px;
     display: flex;
-    flex-wrap: wrap;
+    align-items: center;
     justify-content: space-between;
+    gap: 12px;
+    flex-shrink: 0;
+}
+
+.brand-left {
+    display: flex;
     align-items: center;
     gap: 10px;
+    min-width: 0;
 }
 
-.logo-area h1 {
-    font-size: 20px;
-    color: var(--primary-color);
-}
-
-.sub-logo {
-    font-size: 12px;
-    color: #718096;
-}
-
-.api-key-config {
+.brand-mark {
+    width: 36px;
+    height: 36px;
+    border-radius: 11px;
+    background: var(--blue-soft);
     display: flex;
-    gap: 8px;
+    align-items: center;
+    justify-content: center;
+    font-size: 18px;
+    flex-shrink: 0;
 }
 
-.api-key-config input {
-    padding: 6px 10px;
-    border: 1px solid var(--border-color);
-    border-radius: 6px;
+.brand-text h1 {
+    font-size: 17px;
+    font-weight: 700;
+    line-height: 1.25;
+}
+
+.brand-text p {
     font-size: 12px;
-    width: 200px;
+    color: var(--muted);
 }
 
-.nav-tabs {
+.brand-right {
     display: flex;
-    gap: 8px;
-    width: 100%;
-    margin-top: 5px;
+    align-items: center;
+    gap: 10px;
+    flex-shrink: 0;
+}
+
+.status-badge {
+    font-size: 11px;
+    font-weight: 600;
+    padding: 4px 10px;
+    border-radius: 999px;
+    white-space: nowrap;
+}
+
+.status-badge.connected {
+    background: var(--green-bg);
+    color: var(--green-text);
+    border: 1px solid #b7e4c7;
+}
+
+.status-badge.disconnected {
+    background: #f1f5f9;
+    color: #475569;
+    border: 1px solid #cbd5e1;
+}
+
+.patient-name {
+    font-size: 13px;
+    font-weight: 600;
+    white-space: nowrap;
+}
+
+/* 分頁列 */
+.nav-strip {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    padding: 0 4px;
+    border-bottom: 1px solid var(--border);
+    flex-shrink: 0;
+}
+
+.underline-tabs {
+    display: flex;
+    gap: 18px;
 }
 
 .tab-btn {
-    padding: 8px 14px;
+    background: none;
     border: none;
-    background: #edf2f7;
-    color: var(--text-color);
+    padding: 6px 2px 8px;
     font-size: 13px;
-    font-weight: bold;
-    border-radius: 6px;
+    font-weight: 600;
+    color: var(--muted);
     cursor: pointer;
-    transition: all 0.2s;
+    position: relative;
+    white-space: nowrap;
 }
 
 .tab-btn.active {
-    background: var(--primary-color);
-    color: white;
+    color: var(--blue);
 }
 
-.alert-tab-btn {
-    background: #fff5f5;
-    color: var(--danger-color);
-    border: 1px solid #feb2b2;
+.tab-btn.active::after {
+    content: "";
+    position: absolute;
+    left: 0;
+    right: 0;
+    bottom: -1px;
+    height: 2.5px;
+    border-radius: 999px;
+    background: var(--blue);
 }
 
-.app-content {
-    flex-grow: 1;
+.nav-actions {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    padding-bottom: 5px;
+}
+
+.emergency-chip {
+    background: var(--red-bg);
+    color: var(--red);
+    border: 1px solid #fecaca;
+    padding: 4px 10px;
+    border-radius: 8px;
+    font-size: 12px;
+    font-weight: 600;
+    cursor: pointer;
+    white-space: nowrap;
+}
+
+.help-chip {
+    background: var(--surface);
+    color: var(--muted);
+    border: 1px solid var(--border);
+    padding: 4px 10px;
+    border-radius: 8px;
+    font-size: 12px;
+    font-weight: 600;
+    cursor: pointer;
+    white-space: nowrap;
+}
+
+.guide-banner {
+    background: var(--blue-soft);
+    border: 1px solid #bfdbfe;
+    color: #1e3a8a;
+    padding: 7px 12px;
+    border-radius: 10px;
+    font-size: 12px;
+    flex-shrink: 0;
+}
+
+/* 主舞台：填滿剩餘高度 */
+.main-stage {
+    flex: 1;
     min-height: 0;
     display: flex;
     flex-direction: column;
@@ -109,7 +231,8 @@ html, body {
 
 .tab-content {
     display: none;
-    height: 100%;
+    flex: 1;
+    min-height: 0;
 }
 
 .tab-content.active {
@@ -117,573 +240,1637 @@ html, body {
     flex-direction: column;
 }
 
-.split-view {
-    display: flex;
-    gap: 15px;
-    height: 100%;
-}
-
-.card {
-    background: var(--card-bg);
-    padding: 16px;
-    border-radius: 10px;
-    box-shadow: 0 2px 4px rgba(0,0,0,0.05);
-}
-
-.side-panel {
-    width: 340px;
-    flex-shrink: 0;
-    overflow-y: auto;
-}
-
-.side-panel h3 {
-    font-size: 15px;
-    margin-bottom: 10px;
-    color: var(--primary-color);
-}
-
-.panel-section {
-    margin-bottom: 10px;
-}
-
-.section-divider {
-    border: 0;
-    border-top: 1px dashed var(--border-color);
-    margin: 12px 0;
-}
-
-.chat-panel {
-    flex-grow: 1;
-    min-width: 0;
-    display: flex;
-    flex-direction: column;
-    height: 100%;
-}
-
-.chat-header {
-    display: flex;
-    justify-content: space-between;
-    align-items: center;
-    padding-bottom: 10px;
-    border-bottom: 1px solid var(--border-color);
-    flex-shrink: 0;
-}
-
-.chat-header h3 {
-    font-size: 16px;
-    color: var(--primary-color);
-}
-
-.chat-messages {
-    flex-grow: 1;
+/* 首頁雙欄：一屏內完成 */
+.split-layout {
+    flex: 1;
     min-height: 0;
-    overflow-y: auto;
-    padding: 15px 5px;
-    display: flex;
-    flex-direction: column;
+    display: grid;
+    grid-template-columns: minmax(0, 1.03fr) minmax(0, 0.97fr);
     gap: 12px;
 }
 
-.message {
-    padding: 10px 14px;
+.left-col,
+.right-col {
+    padding: 12px 14px;
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    min-height: 0;
+    overflow: hidden;
+}
+
+.panel-heading {
+    font-size: 15px;
+    font-weight: 700;
+    flex-shrink: 0;
+}
+
+.inner-box {
+    background: var(--surface-soft);
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    padding: 9px 11px;
+    flex-shrink: 0;
+}
+
+.box-title {
+    font-size: 12px;
+    font-weight: 700;
+    margin-bottom: 6px;
+}
+
+.basic-row {
+    display: grid;
+    grid-template-columns: 74px 144px minmax(0, 1fr);
+    gap: 8px;
+    align-items: end;
+}
+
+.field-item label {
+    display: block;
+    font-size: 11px;
+    font-weight: 600;
+    color: var(--muted);
+    margin-bottom: 3px;
+}
+
+.age-box {
+    display: flex;
+    align-items: center;
+    gap: 4px;
+}
+
+.age-box input,
+.time-field input {
+    width: 100%;
+    min-width: 0;
+    padding: 5px 7px;
+    border: 1px solid var(--border);
     border-radius: 8px;
+    background: var(--surface);
+    font-size: 12px;
+    font-weight: 600;
+}
+
+.gender-pills {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 5px;
+}
+
+.gender-pill {
+    padding: 5px;
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    background: var(--surface);
+    font-size: 12px;
+    font-weight: 600;
+    cursor: pointer;
+    white-space: nowrap;
+}
+
+.gender-pill.active {
+    background: var(--blue-soft);
+    border-color: var(--blue);
+    color: var(--blue);
+}
+
+.vitals-row {
+    display: grid;
+    grid-template-columns: 1fr 1.15fr;
+    gap: 10px;
+    align-items: center;
+    margin-bottom: 7px;
+}
+
+.temp-col label,
+.severity-top label {
+    font-size: 11px;
+    font-weight: 600;
+    color: var(--muted);
+    display: block;
+    margin-bottom: 2px;
+}
+
+.temp-readout {
+    display: flex;
+    align-items: center;
+    gap: 4px;
+}
+
+.temp-readout input {
+    width: 72px;
+    padding: 2px 6px;
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    font-size: 16px;
+    font-weight: 700;
+    color: var(--red);
+    background: var(--surface);
+}
+
+.temp-unit {
     font-size: 14px;
+    font-weight: 700;
+    color: var(--red);
+}
+
+.temp-note {
+    font-size: 11px;
+    font-weight: 600;
+    margin-top: 2px;
+}
+
+.temp-note.fever { color: var(--red); }
+.temp-note.warm { color: #c2410c; }
+.temp-note.normal { color: var(--green-text); }
+
+.severity-top {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    font-size: 12px;
+}
+
+.slider-scale {
+    display: flex;
+    justify-content: space-between;
+    font-size: 10px;
+    color: var(--muted);
+    margin-bottom: 2px;
+}
+
+input[type="range"] {
+    width: 100%;
+    height: 6px;
+    border-radius: 999px;
+    background: linear-gradient(90deg, #4ade80 0%, #facc15 55%, #f87171 100%);
+    cursor: pointer;
+}
+
+.sub-record-btn {
+    width: 100%;
+    padding: 6px 10px;
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    background: var(--surface);
+    color: var(--blue);
+    font-size: 12px;
+    font-weight: 600;
+    cursor: pointer;
+}
+
+.symptom-chips {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 5px;
+}
+
+.chip-btn {
+    padding: 4px 10px;
+    border-radius: 999px;
+    border: 1px solid var(--border);
+    background: var(--surface);
+    font-size: 12px;
+    font-weight: 600;
+    cursor: pointer;
+}
+
+.chip-btn.active {
+    background: var(--blue);
+    border-color: var(--blue);
+    color: #fff;
+}
+
+.chip-btn.danger {
+    background: var(--red-bg);
+    border-color: #fecaca;
+    color: var(--red);
+}
+
+.chip-btn.danger.active {
+    background: var(--red);
+    border-color: var(--red);
+    color: #fff;
+}
+
+.primary-bar-btn {
+    width: 100%;
+    padding: 10px 14px;
+    border: none;
+    border-radius: 10px;
+    background: linear-gradient(90deg, var(--blue), #2589ff);
+    color: #fff;
+    font-size: 13.5px;
+    font-weight: 700;
+    cursor: pointer;
+    margin-top: auto;
+    flex-shrink: 0;
+}
+
+/* 右側對話與建議 */
+.right-head {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    flex-shrink: 0;
+}
+
+.chat-feed {
+    flex: 1;
+    min-height: 90px;
+    overflow-y: auto;
+    display: flex;
+    flex-direction: column;
+    gap: 7px;
+    padding-right: 4px;
+}
+
+.msg-row.ai {
+    display: flex;
+    gap: 8px;
+    align-items: flex-start;
+}
+
+.bot-badge {
+    width: 28px;
+    height: 28px;
+    border-radius: 50%;
+    background: var(--blue-soft);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 14px;
+    flex-shrink: 0;
+}
+
+.bot-bubble {
+    background: var(--surface-soft);
+    border: 1px solid var(--border);
+    border-radius: 4px 12px 12px 12px;
+    padding: 8px 11px;
+    font-size: 12.5px;
+    line-height: 1.45;
+}
+
+.bot-title {
+    font-size: 11px;
+    font-weight: 700;
+    color: var(--blue);
+    margin-bottom: 2px;
+}
+
+.msg-row.user {
+    align-self: flex-end;
+    background: var(--blue);
+    color: #fff;
+    padding: 6px 11px;
+    border-radius: 12px 4px 12px 12px;
+    font-size: 12.5px;
     max-width: 85%;
-    line-height: 1.5;
     white-space: pre-wrap;
 }
 
-.system-msg {
-    background: #ebf8ff;
-    color: #2b6cb0;
-    align-self: flex-start;
-    border-left: 4px solid var(--primary-color);
-}
-
-.user-msg {
-    background: var(--primary-color);
-    color: white;
-    align-self: flex-end;
-}
-
-.ai-msg {
-    background: #f7fafc;
-    border: 1px solid var(--border-color);
-    align-self: flex-start;
-}
-
-.loading-msg {
-    color: #a0aec0;
-    font-style: italic;
-}
-
-.chat-input-area {
+.composer-box {
     display: flex;
-    gap: 8px;
-    padding-top: 10px;
-    border-top: 1px solid var(--border-color);
-    flex-shrink: 0;
-    align-items: center;
-}
-
-.chat-input-area textarea {
-    flex-grow: 1;
-    padding: 10px;
-    border: 1px solid var(--border-color);
-    border-radius: 6px;
-    resize: none;
-    font-size: 14px;
-    height: 45px;
-}
-
-.chat-send-btn {
-    background: var(--primary-color);
-    color: white;
-    border: none;
-    padding: 0 20px;
-    height: 45px;
-    border-radius: 6px;
-    cursor: pointer;
-    font-weight: bold;
+    flex-direction: column;
+    gap: 4px;
     flex-shrink: 0;
 }
 
-.chat-send-btn:hover { background: var(--primary-hover); }
-
-.form-grid {
-    display: grid;
-    grid-template-columns: 1fr 1fr;
-    gap: 10px;
-    margin-bottom: 10px;
-}
-
-.form-group {
-    margin-bottom: 10px;
-}
-
-.form-group.span-2 {
-    grid-column: span 2;
-}
-
-.form-group label {
-    display: block;
+.composer-box label {
     font-size: 12px;
-    font-weight: bold;
+    font-weight: 600;
+}
+
+.composer-box textarea {
+    width: 100%;
+    height: 62px;
+    padding: 8px 10px;
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    font-size: 12.5px;
+    line-height: 1.4;
+    resize: none;
+}
+
+.tip-card {
+    background: var(--amber-bg);
+    border: 1px solid var(--amber-border);
+    border-radius: 10px;
+    padding: 9px 12px;
+    flex-shrink: 0;
+}
+
+.tip-card h4 {
+    font-size: 12.5px;
+    font-weight: 700;
+    color: var(--amber-text);
     margin-bottom: 4px;
 }
 
-.form-group input, .form-group select {
-    width: 100%;
-    padding: 6px 8px;
-    border: 1px solid var(--border-color);
-    border-radius: 4px;
-    font-size: 13px;
+.tip-card ul {
+    padding-left: 16px;
+    font-size: 11.5px;
+    line-height: 1.45;
+    color: #334155;
+    margin-bottom: 6px;
 }
 
-.quick-tags {
+.clinic-link-btn {
+    background: var(--surface);
+    color: var(--red);
+    border: 1px solid #fecaca;
+    padding: 4px 10px;
+    border-radius: 8px;
+    font-size: 12px;
+    font-weight: 600;
+    cursor: pointer;
+}
+
+/* 歷史與診所雙欄：修正跑版 */
+.two-col-grid {
+    flex: 1;
+    min-height: 0;
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+    gap: 14px;
+}
+
+.equal-panel {
+    padding: 16px 18px;
     display: flex;
-    flex-wrap: wrap;
-    gap: 6px;
+    flex-direction: column;
+    min-height: 0;
+    overflow: hidden;
 }
 
-.tag-btn {
+.section-head {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 10px;
+    margin-bottom: 10px;
+    flex-shrink: 0;
+}
+
+.section-head h2 {
+    font-size: 15px;
+    font-weight: 700;
+    white-space: nowrap;
+}
+
+.status-note {
+    font-size: 12px;
+    color: var(--muted);
+    background: var(--surface-soft);
+    border: 1px solid var(--border);
+    padding: 7px 10px;
+    border-radius: 8px;
+    margin-bottom: 8px;
+    flex-shrink: 0;
+}
+
+.history-list,
+.clinic-list {
+    flex: 1;
+    min-height: 0;
+    overflow-y: auto;
+}
+
+.history-item,
+.clinic-item {
+    padding: 10px 2px;
+    border-bottom: 1px solid var(--border);
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 10px;
+}
+
+.history-title,
+.clinic-name {
+    font-size: 13px;
+    font-weight: 700;
+    margin-bottom: 2px;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    max-width: 390px;
+}
+
+.history-meta,
+.clinic-meta {
+    font-size: 11.5px;
+    color: var(--muted);
+}
+
+.nav-link-btn {
+    background: var(--blue);
+    color: #fff;
+    text-decoration: none;
+    padding: 6px 11px;
+    border-radius: 8px;
+    font-size: 12px;
+    font-weight: 600;
+    white-space: nowrap;
+    flex-shrink: 0;
+}
+
+/* 儀表板與緊急警示 */
+.section-stack,
+.emergency-card {
+    padding: 18px;
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+    overflow-y: auto;
+}
+
+.stats-grid,
+.emergency-steps {
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+    gap: 12px;
+}
+
+.charts-grid {
+    display: grid;
+    grid-template-columns: repeat(2, 1fr);
+    gap: 12px;
+}
+
+.stat-tile,
+.chart-tile,
+.step-card {
+    background: var(--surface-soft);
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    padding: 12px;
+}
+
+.canvas-wrap {
+    position: relative;
+    height: 220px;
+}
+
+.outline-btn {
+    background: var(--surface);
+    border: 1px solid var(--border);
     padding: 5px 10px;
-    border: 1px solid var(--border-color);
-    background: #fff;
-    border-radius: 15px;
-    cursor: pointer;
+    border-radius: 8px;
     font-size: 12px;
-    transition: 0.2s;
-}
-
-.tag-btn:hover { background: #edf2f7; }
-.tag-btn.active-tag {
-    background: var(--primary-color);
-    color: white;
-    border-color: var(--primary-color);
-}
-
-.tag-btn.danger {
-    border-color: #feb2b2;
-    background: #fff5f5;
-    color: var(--danger-color);
-}
-.tag-btn.danger.active-tag {
-    background: var(--danger-color);
-    color: white;
-}
-
-.primary-btn {
-    background: var(--primary-color);
-    color: white;
-    border: none;
-    padding: 8px 16px;
-    border-radius: 6px;
+    font-weight: 600;
     cursor: pointer;
-    font-weight: bold;
-    width: 100%;
-}
-
-.primary-btn:hover { background: var(--primary-hover); }
-
-.secondary-btn-full {
-    background: #edf2f7;
-    color: var(--primary-color);
-    border: 1px solid #cbd5e0;
-    padding: 8px;
-    border-radius: 6px;
-    cursor: pointer;
-    font-weight: bold;
-    font-size: 12px;
-    width: 100%;
-    transition: 0.2s;
-}
-
-.secondary-btn-full:hover {
-    background: #e2e8f0;
-}
-
-.mb-10 { margin-bottom: 10px; }
-
-.secondary-btn {
-    background: #edf2f7;
-    border: 1px solid var(--border-color);
-    padding: 6px 12px;
-    border-radius: 6px;
-    cursor: pointer;
-    font-size: 12px;
+    white-space: nowrap;
 }
 
 .text-btn {
     background: none;
     border: none;
-    color: #718096;
+    color: var(--muted);
     font-size: 12px;
+    font-weight: 600;
     cursor: pointer;
+    white-space: nowrap;
 }
 
-.text-btn:hover { color: var(--danger-color); }
-
-.preset-card {
-    background: #f8fafc;
-    border: 1px solid var(--border-color);
-    border-left: 4px solid var(--primary-color);
-    border-radius: 8px;
-    padding: 12px;
-    margin-top: 10px;
-}
-
-.preset-card h4 {
-    font-size: 14px;
-    color: var(--primary-color);
-    margin-bottom: 8px;
-}
-
-.preset-item {
-    font-size: 13px;
-    margin-bottom: 6px;
-}
-
-.preset-box {
-    background: white;
-    padding: 8px 10px;
-    border-radius: 6px;
-    margin-top: 8px;
-    border: 1px solid var(--border-color);
-}
-
-.preset-box h5 {
+.emergency-tag {
+    align-self: flex-start;
+    background: var(--red-bg);
+    color: var(--red);
+    border: 1px solid #fecaca;
+    padding: 4px 10px;
+    border-radius: 999px;
     font-size: 12px;
-    color: #4a5568;
-    margin-bottom: 4px;
+    font-weight: 600;
 }
 
-.preset-box ul {
-    padding-left: 15px;
-    font-size: 12px;
-    color: var(--success-color);
-}
-
-.preset-box p {
-    font-size: 12px;
-    color: var(--text-color);
-}
-
-.scrollable-content {
-    height: 100%;
-    overflow-y: auto;
-    padding-right: 5px;
-}
-
-.dashboard-stats {
-    display: grid;
-    grid-template-columns: repeat(3, 1fr);
-    gap: 12px;
-    margin: 15px 0;
-}
-
-.stat-card {
-    background: white;
-    padding: 15px;
-    border-radius: 8px;
-    box-shadow: 0 1px 3px rgba(0,0,0,0.05);
-}
-
-.stat-card span { font-size: 12px; color: #718096; }
-.stat-card h3 { font-size: 20px; margin: 4px 0; }
-
-.trend-down { color: var(--primary-color); font-size: 12px; font-weight: bold; }
-.trend-good { color: var(--success-color); font-size: 12px; font-weight: bold; }
-.tip { color: var(--warning-color); font-size: 12px; font-weight: bold; }
-
-.charts-container {
-    display: grid;
-    grid-template-columns: 1fr 1fr;
-    gap: 15px;
-}
-
-.chart-box {
-    background: white;
-    padding: 15px;
-    border-radius: 8px;
-    box-shadow: 0 1px 3px rgba(0,0,0,0.05);
-    display: flex;
-    flex-direction: column;
-}
-
-.chart-box h3 {
-    font-size: 14px;
-    color: var(--primary-color);
-    margin-bottom: 10px;
-}
-
-.canvas-wrapper {
-    position: relative;
-    height: 240px;
-    width: 100%;
-}
-
-.grid-2col {
-    display: grid;
-    grid-template-columns: 1fr 1fr;
-    gap: 15px;
-}
-
-.history-header {
-    display: flex;
-    justify-content: space-between;
-    align-items: center;
-    margin-bottom: 10px;
-}
-
-.clinic-header-area {
-    display: flex;
-    justify-content: space-between;
-    align-items: center;
-    margin-bottom: 8px;
-}
-
-.location-status {
-    font-size: 12px;
-    color: #4a5568;
-    background: #edf2f7;
-    padding: 6px 10px;
-    border-radius: 6px;
-    margin-bottom: 12px;
-}
-
-.history-item, .clinic-item {
-    padding: 10px;
-    border-bottom: 1px solid var(--border-color);
-}
-
-.history-item p {
-    font-size: 13px;
-    margin-bottom: 3px;
-}
-
-.history-item .meta, .clinic-item .meta {
-    font-size: 11px;
-    color: #718096;
-}
-
-.empty-history {
-    text-align: center;
-    color: #a0aec0;
-    padding: 30px 0;
-    font-size: 13px;
-}
-
-.clinic-item {
-    display: flex;
-    justify-content: space-between;
-    align-items: center;
-}
-
-.tag-sm {
-    background: #e2e8f0;
-    font-size: 10px;
-    padding: 2px 4px;
-    border-radius: 4px;
-}
-
-.distance {
-    font-size: 12px;
-    color: var(--primary-color);
-    font-weight: bold;
-}
-
-.nav-btn {
-    background: var(--primary-color);
-    color: white;
-    border: none;
-    padding: 6px 12px;
-    border-radius: 6px;
-    cursor: pointer;
-    font-size: 12px;
-    font-weight: bold;
-    text-decoration: none;
-    display: inline-block;
-    transition: 0.2s;
-}
-
-.nav-btn:hover {
-    background: var(--primary-hover);
-}
-
-/* 美化後的緊急警示分頁樣式 */
-.emergency-redesigned-card {
-    border-top: 5px solid var(--danger-color);
-    background: #fff;
-    padding: 30px;
-    border-radius: 12px;
-    box-shadow: 0 4px 12px rgba(229, 62, 62, 0.08);
-}
-
-.emergency-badge {
-    display: inline-block;
-    background: #fff5f5;
-    color: var(--danger-color);
-    border: 1px solid #feb2b2;
-    padding: 4px 12px;
-    border-radius: 20px;
-    font-size: 12px;
-    font-weight: bold;
-    margin-bottom: 10px;
-}
-
-.emergency-redesigned-card h2 {
-    color: #c53030;
-    font-size: 22px;
-    margin-bottom: 8px;
-}
-
-.emergency-subtitle {
-    color: #4a5568;
-    font-size: 14px;
-    margin-bottom: 25px;
-    line-height: 1.6;
-}
-
-.emergency-steps-grid {
-    display: grid;
-    grid-template-columns: repeat(3, 1fr);
-    gap: 15px;
-    margin-bottom: 30px;
-}
-
-.step-box {
-    background: #f7fafc;
-    border: 1px solid var(--border-color);
-    padding: 18px;
-    border-radius: 8px;
-    position: relative;
-}
-
-.step-num {
-    background: var(--danger-color);
-    color: white;
+.step-card .num {
     width: 24px;
     height: 24px;
     border-radius: 50%;
+    background: var(--red);
+    color: #fff;
     display: flex;
-    justify-content: center;
     align-items: center;
+    justify-content: center;
     font-size: 12px;
-    font-weight: bold;
-    margin-bottom: 10px;
-}
-
-.step-box h4 {
-    font-size: 15px;
-    color: var(--text-color);
+    font-weight: 700;
     margin-bottom: 6px;
 }
 
-.step-box p {
-    font-size: 13px;
-    color: #718096;
-    line-height: 1.5;
-}
-
-.emergency-action-area {
+.emergency-center {
     text-align: center;
-    padding-top: 10px;
 }
 
-.danger-btn-lg {
-    background: var(--danger-color);
-    color: white;
+.danger-cta {
+    background: var(--red);
+    color: #fff;
     border: none;
-    padding: 14px 28px;
-    font-size: 16px;
-    font-weight: bold;
-    border-radius: 8px;
+    padding: 11px 22px;
+    border-radius: 10px;
+    font-size: 14px;
+    font-weight: 700;
     cursor: pointer;
-    box-shadow: 0 4px 10px rgba(229, 62, 62, 0.3);
-    transition: all 0.2s;
-}
-
-.danger-btn-lg:hover {
-    background: #c53030;
-    transform: translateY(-2px);
-}
-
-.action-tip {
-    display: block;
-    margin-top: 8px;
-    font-size: 12px;
-    color: #a0aec0;
 }
 
 .modal {
     position: fixed;
-    top: 0; left: 0; width: 100%; height: 100%;
-    background: rgba(0,0,0,0.5);
+    inset: 0;
+    background: rgba(15, 23, 42, 0.55);
     display: flex;
-    justify-content: center;
     align-items: center;
+    justify-content: center;
+    padding: 16px;
     z-index: 1000;
 }
 
-.danger-modal-content {
-    background: white;
-    padding: 25px;
-    border-radius: 10px;
+.modal-box {
+    background: #fff;
     max-width: 420px;
+    width: 100%;
+    padding: 22px;
+    border-radius: 14px;
+    border-top: 6px solid var(--red);
     text-align: center;
-    border-top: 6px solid var(--danger-color);
 }
 
-.danger-modal-content h2 {
-    color: var(--danger-color);
-    font-size: 18px;
+.modal-actions {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    margin-top: 14px;
+}
+
+.call-119-btn {
+    background: var(--red);
+    color: #fff;
+    text-decoration: none;
+    padding: 10px;
+    border-radius: 8px;
+    font-weight: 700;
+}
+
+.empty-note {
+    text-align: center;
+    color: var(--muted);
+    padding: 24px 0;
+}
+
+.hidden {
+    display: none !important;
+}
+
+@media (max-width: 960px) {
+    html, body, .app-container {
+        height: auto;
+        overflow: visible;
+    }
+
+    .split-layout,
+    .two-col-grid,
+    .charts-grid,
+    .stats-grid,
+    .emergency-steps,
+    .basic-row,
+    .vitals-row {
+        grid-template-columns: 1fr;
+    }
+}
+
+/* =====================================================================
+   第一頁版面微調：對齊 Gemini 設計圖，桌機一屏完整呈現
+   ===================================================================== */
+:root {
+    --bg: #f3f7fb;
+    --border: #e1e8f0;
+    --blue: #1a6fe0;
+    --blue-soft: #eaf3fd;
+    --tip-bg: #f1f8fe;
+    --tip-border: #d6e8f8;
+}
+
+body {
+    background:
+        radial-gradient(1200px 500px at 10% -10%, #e8f1fb 0%, rgba(232, 241, 251, 0) 60%),
+        var(--bg);
+}
+
+.app-container {
+    max-width: 1440px;
+    height: 100vh;
+    height: 100dvh;
+    padding: 14px 28px 18px;
+    gap: 0;
+}
+
+/* 頂部：與設計圖一致，不使用卡片外框 */
+.top-banner.card {
+    background: transparent;
+    border: none;
+    box-shadow: none;
+    border-radius: 0;
+    padding: 2px 6px 12px;
+}
+
+.brand-mark {
+    width: 44px;
+    height: 44px;
+    border-radius: 50%;
+    background: #ffffff;
+    border: 1px solid #e3edf7;
+    box-shadow: 0 2px 8px rgba(26, 111, 224, 0.08);
+    font-size: 22px;
+}
+
+.brand-text h1 {
+    font-size: 21px;
+    letter-spacing: 0.2px;
+}
+
+.brand-text p {
+    font-size: 12.5px;
+    margin-top: 2px;
+}
+
+.status-badge {
+    font-size: 12px;
+    padding: 5px 12px;
+}
+
+.patient-name {
+    font-size: 13.5px;
+    color: #334155;
+}
+
+/* 分頁列 */
+.nav-strip {
+    padding: 0 6px;
+    border-bottom: 1px solid #dfe7f0;
+    margin-bottom: 14px;
+}
+
+.underline-tabs { gap: 22px; }
+
+.tab-btn {
+    padding: 8px 2px 10px;
+    font-size: 14px;
+}
+
+.tab-btn.active::after { height: 3px; }
+
+.nav-actions { padding-bottom: 6px; gap: 8px; }
+
+.emergency-chip,
+.help-chip {
+    padding: 5px 12px;
+    border-radius: 999px;
+}
+
+.guide-banner { margin-bottom: 10px; }
+
+/* 首頁雙欄 */
+.split-layout {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+    gap: 18px;
+}
+
+.left-col,
+.right-col {
+    padding: 18px 20px 18px;
+    gap: 12px;
+    border-radius: 16px;
+    box-shadow: 0 4px 18px rgba(15, 23, 42, 0.05);
+}
+
+.panel-heading {
+    font-size: 17px;
+    padding: 0 2px 2px;
+}
+
+.inner-box {
+    background: #fbfdff;
+    border-color: #e3eaf3;
+    border-radius: 12px;
+    padding: 14px 16px;
+}
+
+.box-title {
+    font-size: 14px;
     margin-bottom: 10px;
 }
 
-.danger-modal-content p {
-    font-size: 14px;
-    margin-bottom: 20px;
+/* 左欄三個區塊平均分配剩餘高度，消除大片空白 */
+.left-col .inner-box {
+    flex: 0 0 auto;
+    display: flex;
+    flex-direction: column;
+    justify-content: flex-start;
 }
 
-.hidden { display: none !important; }
+.left-col { justify-content: space-evenly; }
+
+.basic-row {
+    grid-template-columns: minmax(110px, 0.8fr) minmax(170px, 1.1fr) minmax(190px, 1.3fr);
+    gap: 14px;
+}
+
+.field-item label,
+.temp-col label,
+.severity-top label {
+    font-size: 12.5px;
+    color: #475569;
+    margin-bottom: 6px;
+}
+
+.age-box {
+    position: relative;
+}
+
+.age-box input {
+    padding: 8px 34px 8px 12px;
+    font-size: 14px;
+    border-radius: 9px;
+    height: 38px;
+}
+
+.age-box span {
+    position: absolute;
+    right: 11px;
+    top: 50%;
+    transform: translateY(-50%);
+    font-size: 12.5px;
+    color: var(--muted);
+    pointer-events: none;
+}
+
+.time-field input {
+    padding: 7px 10px;
+    font-size: 13px;
+    border-radius: 9px;
+    height: 38px;
+}
+
+.gender-pill {
+    padding: 7px 6px;
+    font-size: 13px;
+    border-radius: 9px;
+    height: 38px;
+}
+
+.gender-pill.active {
+    background: #ffffff;
+    border-color: #5aa2ee;
+    color: #1f2937;
+    box-shadow: inset 0 0 0 1px #5aa2ee;
+}
+
+/* 體溫：粉色膠囊，數字與狀態同一行 */
+.vitals-row {
+    grid-template-columns: minmax(0, 1.05fr) minmax(0, 1fr);
+    gap: 18px;
+    align-items: end;
+    margin-bottom: 10px;
+}
+
+.temp-readout {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    background: #fdeeed;
+    border: 1px solid #fbe0de;
+    border-radius: 10px;
+    padding: 6px 12px;
+    min-height: 44px;
+}
+
+.temp-readout input {
+    width: 64px;
+    border: none;
+    background: transparent;
+    padding: 0;
+    font-size: 22px;
+    text-align: right;
+    outline: none;
+    -moz-appearance: textfield;
+}
+
+.temp-readout input::-webkit-outer-spin-button,
+.temp-readout input::-webkit-inner-spin-button {
+    -webkit-appearance: none;
+    margin: 0;
+}
+
+.temp-readout input:focus-visible {
+    outline: 2px solid #f3a6a3;
+    border-radius: 6px;
+}
+
+.temp-unit { font-size: 17px; }
+
+.temp-note {
+    font-size: 12.5px;
+    margin: 0 0 0 6px;
+    white-space: nowrap;
+}
+
+/* 嚴重度滑桿 */
+.severity-top { margin-bottom: 8px; }
+.severity-top label { margin-bottom: 0; }
+.severity-top strong { font-size: 12.5px; color: #334155; }
+
+input[type="range"] {
+    -webkit-appearance: none;
+    appearance: none;
+    width: 100%;
+    height: 8px;
+    border-radius: 999px;
+    background: #e3e8ef;
+    outline: none;
+    margin: 4px 0 2px;
+}
+
+input[type="range"]::-webkit-slider-thumb {
+    -webkit-appearance: none;
+    appearance: none;
+    width: 20px;
+    height: 20px;
+    border-radius: 50%;
+    background: #ffffff;
+    border: 3px solid #f59e0b;
+    box-shadow: 0 1px 4px rgba(15, 23, 42, 0.18);
+    cursor: pointer;
+}
+
+input[type="range"]::-moz-range-thumb {
+    width: 16px;
+    height: 16px;
+    border-radius: 50%;
+    background: #ffffff;
+    border: 3px solid #f59e0b;
+    box-shadow: 0 1px 4px rgba(15, 23, 42, 0.18);
+    cursor: pointer;
+}
+
+input[type="range"]::-moz-range-track {
+    height: 8px;
+    border-radius: 999px;
+    background: #e3e8ef;
+}
+
+input[type="range"]::-moz-range-progress {
+    height: 8px;
+    border-radius: 999px;
+    background: linear-gradient(90deg, #facc15, #f97316);
+}
+
+input[type="range"]:focus-visible {
+    outline: 2px solid #93c5fd;
+    outline-offset: 4px;
+}
+
+.slider-scale {
+    font-size: 11.5px;
+    margin: 6px 0 0;
+}
+
+.sub-record-btn {
+    padding: 7px 10px;
+    border-radius: 9px;
+    font-size: 12.5px;
+}
+
+/* 症狀標籤：選取時為白底藍框（同設計圖） */
+.symptom-chips { gap: 8px; }
+
+.chip-btn {
+    padding: 7px 14px;
+    border-radius: 10px;
+    font-size: 13px;
+    transition: border-color .15s, background .15s, box-shadow .15s;
+}
+
+.chip-btn:hover { border-color: #b9cbe0; }
+
+.chip-btn.active {
+    background: #ffffff;
+    border-color: #4a90e2;
+    color: #1e293b;
+    box-shadow: inset 0 0 0 1px #4a90e2;
+}
+
+.chip-btn.danger {
+    background: #fff7f7;
+}
+
+.chip-btn.danger.active {
+    background: #fff1f1;
+    border-color: var(--red);
+    color: #b91c1c;
+    box-shadow: inset 0 0 0 1px var(--red);
+}
+
+.primary-bar-btn {
+    padding: 13px 14px;
+    border-radius: 11px;
+    font-size: 15px;
+    margin-top: 0;
+    box-shadow: 0 6px 16px rgba(26, 111, 224, 0.22);
+}
+
+.primary-bar-btn:hover { filter: brightness(1.04); }
+.primary-bar-btn:disabled { opacity: .7; cursor: progress; }
+
+button:focus-visible,
+a:focus-visible {
+    outline: 2px solid #60a5fa;
+    outline-offset: 2px;
+}
+
+/* 標準衛教卡：出現時左欄內部捲動，頁面不捲動 */
+.preset-card {
+    flex-shrink: 0;
+    background: #f8fbff;
+    border: 1px solid #dbe7f5;
+    border-radius: 12px;
+    padding: 10px 14px;
+    font-size: 12.5px;
+    line-height: 1.6;
+}
+
+.preset-top {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+}
+
+.preset-card ul { padding-left: 4px; list-style: none; }
+
+.script-box {
+    margin-top: 4px;
+    background: #fff;
+    border-left: 3px solid #93c5fd;
+    padding: 4px 8px;
+    border-radius: 6px;
+}
+
+/* 右側 */
+.right-head .panel-heading { padding-bottom: 0; }
+
+.chat-feed {
+    gap: 10px;
+    padding: 4px 4px 4px 2px;
+}
+
+.msg-row.ai { gap: 12px; }
+
+.bot-badge {
+    width: 44px;
+    height: 44px;
+    background: #e3f0fc;
+    border: 1px solid #d3e6f8;
+    font-size: 22px;
+}
+
+.bot-bubble {
+    background: #edf5fd;
+    border: 1px solid #dcebf9;
+    border-radius: 4px 14px 14px 14px;
+    padding: 9px 14px;
+    font-size: 13.5px;
+    line-height: 1.65;
+    max-width: 100%;
+    min-width: 0;
+}
+
+.bot-bubble p {
+    line-height: 1.7;
+}
+
+.bot-title {
+    font-size: 13px;
+    color: #1e293b;
+    margin-bottom: 6px;
+}
+
+.msg-row.user {
+    font-size: 13.5px;
+    padding: 8px 14px;
+    background: var(--blue);
+}
+
+.composer-box {
+    background: #fbfdff;
+    border: 1px solid #e3eaf3;
+    border-radius: 12px;
+    padding: 12px 14px 14px;
+    gap: 8px;
+}
+
+.composer-box label { font-size: 13px; }
+
+.composer-box textarea {
+    height: clamp(64px, 15vh, 150px);
+    font-size: 13.5px;
+    padding: 10px 12px;
+    background: #fff;
+}
+
+.composer-box textarea:focus {
+    outline: none;
+    border-color: #7fb2ee;
+    box-shadow: 0 0 0 3px rgba(26, 111, 224, 0.12);
+}
+
+.tip-card {
+    background: var(--tip-bg);
+    border-color: var(--tip-border);
+    border-radius: 12px;
+    padding: 14px 16px;
+}
+
+.tip-card h4 {
+    font-size: 13.5px;
+    color: #1e293b;
+    margin-bottom: 8px;
+}
+
+.tip-card ul {
+    font-size: 12.5px;
+    line-height: 1.8;
+    margin-bottom: 10px;
+    padding-left: 18px;
+}
+
+.clinic-link-btn {
+    border-radius: 8px;
+    padding: 5px 12px;
+}
+
+/* 桌機較矮的螢幕（例如 1280x720）：縮小間距，維持一屏 */
+@media (min-width: 961px) and (max-height: 800px) {
+    .app-container { padding: 8px 22px 12px; }
+    .top-banner.card { padding-bottom: 6px; }
+    .brand-mark { width: 38px; height: 38px; font-size: 19px; }
+    .brand-text h1 { font-size: 19px; }
+    .nav-strip { margin-bottom: 10px; }
+    .tab-btn { padding: 6px 2px 8px; }
+    .left-col, .right-col { padding: 12px 16px 14px; gap: 9px; }
+    .panel-heading { font-size: 16px; }
+    .inner-box { padding: 9px 14px; }
+    .box-title { margin-bottom: 6px; }
+    .age-box input, .time-field input, .gender-pill { height: 34px; }
+    .temp-readout { min-height: 38px; padding: 4px 10px; }
+    .temp-readout input { font-size: 20px; }
+    .chip-btn { padding: 5px 12px; }
+    .primary-bar-btn { padding: 10px 14px; font-size: 14px; }
+    .bot-badge { width: 38px; height: 38px; font-size: 19px; }
+    .composer-box { padding: 9px 12px 10px; }
+    .composer-box textarea { height: clamp(56px, 10vh, 84px); }
+    .tip-card { padding: 10px 14px; }
+    .tip-card ul { line-height: 1.65; margin-bottom: 6px; }
+}
+
+/* 平板與手機：允許正常捲動，修正標題擠壓與水平溢出 */
+@media (max-width: 960px) {
+    .app-container {
+        height: auto;
+        min-height: 100vh;
+        padding: 10px 12px 18px;
+        overflow: visible;
+    }
+
+    .top-banner.card {
+        flex-wrap: wrap;
+        padding: 4px 2px 10px;
+    }
+
+    .brand-left { flex: 1 1 100%; }
+    .brand-text h1 { font-size: 17px; }
+    .brand-right { margin-left: auto; }
+
+    .nav-strip {
+        flex-wrap: wrap;
+        row-gap: 6px;
+        margin-bottom: 10px;
+    }
+
+    .underline-tabs {
+        flex: 1 1 100%;
+        gap: 14px;
+        overflow-x: auto;
+        scrollbar-width: none;
+    }
+
+    .tab-btn { font-size: 13px; }
+    .nav-actions { margin-left: auto; }
+
+    .split-layout { grid-template-columns: minmax(0, 1fr); gap: 12px; }
+    .right-head { flex-wrap: wrap; gap: 4px 10px; }
+
+    .left-col, .right-col {
+        overflow: visible;
+        padding: 14px;
+    }
+
+    .left-col .inner-box { flex: 0 0 auto; }
+
+    .basic-row { grid-template-columns: 1fr; align-items: stretch; }
+
+    .vitals-row { grid-template-columns: 1fr; align-items: stretch; }
+
+    .temp-readout { flex-wrap: wrap; }
+
+    .chat-feed { min-height: 120px; max-height: 50vh; }
+
+    .two-col-grid { gap: 12px; }
+    .equal-panel { overflow: visible; }
+}
+
+@media (max-width: 520px) {
+    .temp-note { white-space: normal; margin-left: 0; }
+}
+
+/* 桌機：左欄內容超出時（例如顯示標準衛教卡）只在左欄內部捲動 */
+@media (min-width: 961px) {
+    .left-col { overflow-y: auto; }
+    .left-col .inner-box { min-height: min-content; }
+}
+
+/* 中小型桌機／平板橫向（961–1180px）：避免體溫膠囊與滑桿互相重疊 */
+@media (min-width: 961px) and (max-width: 1180px) {
+    .basic-row { grid-template-columns: minmax(90px, 0.8fr) minmax(150px, 1.1fr) minmax(170px, 1.2fr); gap: 10px; }
+    .vitals-row { grid-template-columns: minmax(0, 1fr); align-items: stretch; gap: 10px; }
+    .temp-readout { flex-wrap: wrap; }
+}
+
+/* ==========================================================
+   v3：矮螢幕筆電適配、體溫可編輯、時間顯示、Toast、紀錄頁等
+   ========================================================== */
+
+/* ---------- 左欄標題列 + 填入範例 ---------- */
+.panel-head-row { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.sample-btn {
+    flex: none; border: 1px dashed #b9cbe0; background: #f8fbff; color: #3b5b86;
+    border-radius: 999px; padding: 3px 10px; font-size: 12px; cursor: pointer;
+}
+.sample-btn:hover { background: #eef5ff; border-color: #8fb2dc; }
+
+/* ---------- 量測時間 ---------- */
+.time-picker { position: relative; width: 100%; }
+.time-display {
+    width: 100%; height: 38px; display: flex; align-items: center; justify-content: space-between; gap: 6px;
+    padding: 0 10px; border: 1px solid #d5deea; border-radius: 10px; background: #fff;
+    font-size: 13px; cursor: pointer; white-space: nowrap; overflow: hidden;
+}
+.time-display:hover { border-color: #8fb2dc; }
+#record-time-text { overflow: hidden; text-overflow: ellipsis; }
+.time-cal { font-size: 14px; flex: none; }
+.time-native {
+    position: absolute; left: 0; bottom: 0; width: 1px; height: 1px; opacity: 0; pointer-events: none; border: 0; padding: 0;
+}
+.time-native.time-native-visible { width: 100%; height: 38px; opacity: 1; pointer-events: auto; }
+
+/* ---------- 體溫：可直接輸入 + − / ＋ ---------- */
+.temp-readout { flex-wrap: wrap; row-gap: 4px; }
+.temp-step {
+    flex: none; width: 28px; height: 28px; border-radius: 50%; border: 1px solid rgba(15, 23, 42, 0.12);
+    background: rgba(255, 255, 255, 0.85); font-size: 17px; line-height: 1; cursor: pointer; color: #334155;
+    display: inline-flex; align-items: center; justify-content: center;
+}
+.temp-step:hover { background: #fff; border-color: #94a3b8; }
+.temp-input-wrap { position: relative; display: inline-flex; }
+.temp-readout .temp-input-wrap input {
+    width: 78px; height: 32px; padding: 0 6px; border: 1px dashed rgba(100, 116, 139, 0.55); border-radius: 8px;
+    background: rgba(255, 255, 255, 0.9); text-align: center; font-weight: 700; cursor: text;
+    pointer-events: auto; -moz-appearance: textfield;
+}
+.temp-readout .temp-input-wrap input:hover { border-color: #64748b; }
+.temp-readout .temp-input-wrap input:focus { outline: 2px solid #3b82f6; outline-offset: 1px; border-style: solid; background: #fff; }
+.temp-hint { margin: 4px 2px 0; font-size: 11px; color: #64748b; }
+
+.temp-readout.tone-normal { background: #ecfdf5; border-color: #a7f3d0; }
+.temp-readout.tone-normal input { color: #047857; }
+.temp-readout.tone-low { background: #eff6ff; border-color: #bfdbfe; }
+.temp-readout.tone-low input { color: #1d4ed8; }
+.temp-readout.tone-warm { background: #fffbeb; border-color: #fde68a; }
+.temp-readout.tone-warm input { color: #b45309; }
+.temp-readout.tone-fever { background: #fff1f2; border-color: #fecdd3; }
+.temp-readout.tone-fever input { color: #e11d48; }
+.temp-readout.tone-high { background: #fee2e2; border-color: #f87171; }
+.temp-readout.tone-high input { color: #b91c1c; }
+.temp-readout.tone-empty { background: #f8fafc; border-color: #e2e8f0; }
+.temp-note.low { color: #1d4ed8; }
+.temp-note.high { color: #b91c1c; font-weight: 700; }
+.temp-note.empty { color: #64748b; }
+
+/* ---------- 右欄：對話區可捲動，建議卡永遠完整顯示 ---------- */
+.right-col { overflow: hidden; }
+.right-col > * { flex-shrink: 0; }
+.right-col .chat-feed { flex: 1 1 auto; min-height: 64px; overflow-y: auto; }
+.right-col .tip-card { flex-shrink: 0; }
+
+.char-counter { align-self: flex-end; font-size: 11px; color: #94a3b8; margin-top: -4px; }
+.char-counter.near-limit { color: #c2410c; font-weight: 600; }
+.composer-box { position: relative; }
+
+.spinner {
+    display: inline-block; width: 14px; height: 14px; border-radius: 50%; vertical-align: -2px; margin-right: 6px;
+    border: 2px solid rgba(255, 255, 255, 0.45); border-top-color: #fff; animation: spin 0.8s linear infinite;
+}
+@keyframes spin { to { transform: rotate(360deg); } }
+.loading-msg .bot-bubble { opacity: 0.75; font-style: italic; }
+
+/* ---------- 貼心就醫建議內的衛教指引 ---------- */
+.edu-details { margin: 6px 0 8px; border: 1px solid #cfe0f5; border-radius: 10px; background: rgba(255, 255, 255, 0.7); }
+.edu-details summary { cursor: pointer; padding: 6px 10px; font-size: 12.5px; font-weight: 600; color: #1d4ed8; display: flex; align-items: center; gap: 8px; }
+.edu-summary-hint { font-weight: 400; color: #64748b; font-size: 11.5px; }
+.edu-body { padding: 2px 12px 10px; font-size: 12.5px; line-height: 1.6; }
+.edu-body p { margin: 2px 0; }
+.edu-body ul { margin: 4px 0; padding-left: 4px; list-style: none; }
+.tip-actions { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+.disclaimer-note { font-size: 11px; color: #64748b; }
+.tip-card.tip-emergency { background: #fef2f2; border-color: #fca5a5; }
+
+/* ---------- Toast ---------- */
+.toast-container { position: fixed; right: 18px; left: auto; bottom: 18px; transform: none; align-items: flex-end; z-index: 2000; display: flex; flex-direction: column; gap: 8px; pointer-events: none; width: max-content; max-width: calc(100vw - 24px); }
+.toast {
+    display: flex; align-items: center; gap: 8px; padding: 10px 16px; border-radius: 12px; background: #0f172a; color: #fff;
+    font-size: 13px; box-shadow: 0 8px 24px rgba(15, 23, 42, 0.25); opacity: 0; transform: translateY(8px); transition: all .25s ease;
+}
+.toast.show { opacity: 1; transform: translateY(0); }
+.toast-error { background: #b91c1c; }
+.toast-info { background: #1e3a8a; }
+
+/* ---------- 我的健康紀錄 ---------- */
+.records-stack { flex: 1; min-height: 0; display: flex; flex-direction: column; gap: 12px; padding: 16px 20px; overflow: auto; }
+.head-actions { display: flex; gap: 8px; flex-wrap: wrap; }
+.outline-btn.small { padding: 5px 10px; font-size: 12px; }
+.outline-btn:disabled { opacity: .45; cursor: not-allowed; }
+.stats-grid { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+.records-body { flex: 1; min-height: 300px; display: grid; grid-template-columns: minmax(0, 1.6fr) minmax(280px, 1fr); gap: 14px; }
+.main-chart, .record-list-tile { display: flex; flex-direction: column; min-height: 0; border: 1px solid var(--border); border-radius: 12px; padding: 12px 14px; background: #fff; }
+.main-chart h3, .record-list-tile h3 { font-size: 14px; margin-bottom: 8px; }
+.chart-sub { font-weight: 400; color: #64748b; font-size: 11.5px; }
+.main-chart .canvas-wrap { flex: 1; min-height: 240px; position: relative; }
+.record-table-wrap { flex: 1; min-height: 0; overflow: auto; }
+.record-table { width: 100%; border-collapse: collapse; font-size: 12.5px; }
+.record-table th { text-align: left; color: #64748b; font-weight: 600; padding: 6px 6px; border-bottom: 1px solid #e2e8f0; position: sticky; top: 0; background: #fff; }
+.record-table td { padding: 6px; border-bottom: 1px solid #f1f5f9; white-space: nowrap; }
+.row-actions { text-align: right; }
+.icon-btn { border: 1px solid #e2e8f0; background: #fff; border-radius: 8px; padding: 2px 6px; cursor: pointer; font-size: 13px; }
+.icon-btn:hover { background: #f1f5f9; }
+.icon-btn.danger:hover { background: #fef2f2; border-color: #fca5a5; }
+.temp-badge { display: inline-block; padding: 1px 8px; border-radius: 999px; font-weight: 600; }
+.temp-badge.tone-normal { background: #ecfdf5; color: #047857; }
+.temp-badge.tone-low { background: #eff6ff; color: #1d4ed8; }
+.temp-badge.tone-warm { background: #fffbeb; color: #b45309; }
+.temp-badge.tone-fever { background: #fff1f2; color: #e11d48; }
+.temp-badge.tone-high { background: #fee2e2; color: #b91c1c; }
+.sample-tag { font-size: 10.5px; color: #6d28d9; background: #f3e8ff; border-radius: 6px; padding: 0 5px; }
+.empty-state { flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center; text-align: center; gap: 8px; padding: 30px 16px; border: 1px dashed #cbd5e1; border-radius: 14px; background: #f8fafc; }
+.empty-state.hidden, .records-body.hidden { display: none; }
+.empty-icon { font-size: 40px; }
+.empty-state p { max-width: 520px; color: #64748b; }
+.empty-actions { display: flex; gap: 12px; align-items: center; flex-wrap: wrap; justify-content: center; }
+
+.edit-box { width: min(440px, calc(100vw - 32px)); text-align: left; }
+.edit-box h2 { font-size: 18px; margin-bottom: 12px; }
+.edit-fields { display: grid; gap: 10px; }
+.edit-fields label { display: grid; gap: 4px; font-size: 13px; color: #475569; }
+.edit-fields input { height: 38px; padding: 0 10px; border: 1px solid #d5deea; border-radius: 10px; font-size: 14px; }
+.edit-error { color: #b91c1c; font-size: 12.5px; margin-top: 8px; }
+.primary-inline-btn { border: 0; background: #1877f2; color: #fff; border-radius: 10px; padding: 8px 16px; cursor: pointer; font-weight: 600; }
+
+/* ---------- 診所 ---------- */
+.clinic-filters { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; margin: 8px 0 10px; }
+.clinic-filters label { display: inline-flex; align-items: center; gap: 6px; font-size: 12.5px; color: #475569; }
+.clinic-filters select { height: 32px; padding: 0 8px; border: 1px solid #d5deea; border-radius: 8px; background: #fff; font-size: 12.5px; }
+.map-link { text-decoration: none; display: inline-flex; align-items: center; }
+.clinic-item.recommended { border-color: #93c5fd; background: #f5f9ff; }
+.rec-tag { font-size: 10.5px; color: #1d4ed8; background: #dbeafe; border-radius: 6px; padding: 1px 6px; margin-left: 6px; font-weight: 500; }
+@media (min-width: 961px) {
+    .two-col-grid { flex: 1; min-height: 0; align-items: stretch; }
+    #history-clinic-tab.active { display: flex; }
+    #history-clinic-tab .two-col-grid { height: 100%; }
+    .history-list, .clinic-list { flex: 1; min-height: 0; overflow-y: auto; }
+    .equal-panel { display: flex; flex-direction: column; }
+    #emergency-tab.active { display: flex; }
+    .emergency-card { flex: 1; display: flex; flex-direction: column; justify-content: center; gap: 6px; }
+}
+
+/* ---------- 緊急指引 ---------- */
+.emergency-signs { margin-top: 18px; border: 1px solid #fecaca; background: #fff7f7; border-radius: 12px; padding: 12px 16px; }
+.emergency-signs h3 { font-size: 14px; color: #b91c1c; margin-bottom: 6px; }
+.emergency-signs ul { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 4px 18px; padding-left: 18px; font-size: 13px; }
+.emergency-center { display: flex; gap: 12px; justify-content: center; flex-wrap: wrap; }
+
+/* ---------- 中等高度桌機（<= 800px 高）再壓縮一點 ---------- */
+@media (min-width: 961px) and (max-height: 800px) {
+    .temp-hint { display: none; }
+    .edu-details { margin: 4px 0 6px; }
+}
+
+/* ---------- 矮螢幕筆電（<= 760px 高）：緊湊排版 ---------- */
+@media (min-width: 961px) and (max-height: 760px) {
+    .app-container { padding: 6px 18px 8px; }
+    .top-banner.card { padding-top: 2px; padding-bottom: 4px; }
+    .brand-mark { width: 34px; height: 34px; font-size: 17px; }
+    .brand-text h1 { font-size: 18px; }
+    .brand-text p { font-size: 11.5px; margin-top: 0; }
+    .nav-strip { margin-bottom: 6px; }
+    .tab-btn { padding: 4px 2px 6px; font-size: 13px; }
+    .left-col, .right-col { padding: 9px 14px 10px; gap: 7px; }
+    .left-col { justify-content: space-between; }
+    .panel-heading { font-size: 15px; }
+    .inner-box { padding: 7px 12px; }
+    .box-title { margin-bottom: 4px; font-size: 13px; }
+    .age-box input, .gender-pill, .time-display { height: 32px; }
+    .temp-readout { min-height: 34px; padding: 3px 8px; }
+    .temp-readout .temp-input-wrap input { height: 28px; font-size: 18px; }
+    .temp-step { width: 25px; height: 25px; }
+    .sub-record-btn { padding: 5px 10px; margin-top: 6px; }
+    .chip-btn { padding: 4px 11px; }
+    .primary-bar-btn { padding: 8px 14px; font-size: 14px; }
+    .composer-box { padding: 7px 12px 6px; }
+    .composer-box textarea { height: 52px; }
+    .tip-card { padding: 8px 12px; }
+    .tip-card h4 { margin-bottom: 2px; }
+    .tip-card ul { line-height: 1.5; margin-bottom: 4px; }
+    .bot-bubble { line-height: 1.5; }
+}
+
+/* ---------- 很矮的螢幕（<= 660px 高）：不再鎖死高度，允許整頁平滑捲動，任何區塊都不被裁切 ---------- */
+@media (min-width: 961px) and (max-height: 660px) {
+    html, body { height: auto; }
+    .app-container { height: auto; min-height: 100dvh; overflow: visible; }
+    .main-stage, .tab-content.active { min-height: 0; }
+    .split-layout { align-items: stretch; }
+    .left-col, .right-col { overflow: visible; }
+    .left-col .inner-box { min-height: 0; }
+    .right-col .chat-feed { flex: 1 1 auto; min-height: 120px; max-height: 260px; }
+    .records-stack { overflow: visible; }
+}
+
+@media (max-width: 960px) {
+    .stats-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    .records-body { grid-template-columns: 1fr; }
+    .emergency-signs ul { grid-template-columns: 1fr; }
+    .temp-hint { font-size: 11px; }
+}
+
+/* v3 微調：體溫狀態文字維持同一行、右側對話泡泡改為淡藍底 */
+.temp-readout { flex-wrap: nowrap; }
+.temp-note { margin-left: 4px; font-size: 12px; }
+.bot-bubble { background: #eef5fd; border: 1px solid #dbe8f7; border-radius: 12px; padding: 10px 14px; }
+.msg-row.user { background: #f1f5f9; }
+@media (min-width: 961px) and (max-width: 1180px) {
+    .temp-readout { flex-wrap: wrap; }
+}
+
+/* 很矮且偏窄（左欄上下堆疊變高）時：右欄固定在畫面內，建議卡不會被推到畫面外 */
+@media (min-width: 961px) and (max-width: 1180px) and (max-height: 660px) {
+    .split-layout { align-items: start; }
+    .right-col {
+        position: sticky; top: 6px;
+        height: calc(100dvh - 118px);
+        overflow: hidden;
+    }
+    .right-col .chat-feed { min-height: 56px; max-height: none; }
+}
+/* toast 置於右下角 */
+
+/* 很矮的桌機：壓縮輸入區，確保對話泡泡不被裁切 */
+@media (min-width: 961px) and (max-height: 660px) {
+    .composer-box textarea { height: 40px; min-height: 40px; }
+    .composer-box { padding: 6px 12px 4px; gap: 4px; }
+    .right-col .chat-feed { min-height: 96px; }
+    .tip-card ul { line-height: 1.45; }
+}
+@media (min-width: 961px) and (max-width: 1180px) and (max-height: 660px) {
+    .composer-box label { font-size: 12px; }
+    .tip-card { padding: 7px 12px; }
+    .tip-card ul { font-size: 12px; }
+}
+@media (min-width: 961px) and (max-width: 1180px) and (max-height: 660px) {
+    .tip-actions { flex-wrap: nowrap; }
+    .tip-actions .disclaimer-note { font-size: 10.5px; }
+
+}
+.clinic-link-btn { white-space: nowrap; }
+
+/* ==========================================================
+   v4：量測時間、診所工具列、右上問候
+   ========================================================== */
+.brand-right { align-items: center; gap: 12px; }
+.patient-name { font-size: 14px; font-weight: 600; color: #334155; line-height: 1; padding-left: 12px; border-left: 1px solid #dbe3ee; }
+
+/* 量測時間：與年齡輸入框一致的白色圓角框 */
+.time-picker { position: relative; width: 100%; min-width: 0; }
+button.time-display {
+    appearance: none; -webkit-appearance: none;
+    width: 100%; min-width: 0; height: 38px;
+    display: flex; align-items: center; justify-content: space-between; gap: 6px;
+    padding: 0 10px 0 12px; border: 1px solid #d5deea; border-radius: 10px;
+    background: #fff; color: #1e293b; font-size: 13px; font-weight: 500;
+    cursor: pointer; white-space: nowrap; overflow: hidden; text-align: left;
+    box-shadow: none;
+}
+button.time-display:hover { border-color: #93b4dc; background: #f8fbff; }
+button.time-display:focus-visible { outline: 2px solid #3b82f6; outline-offset: 1px; }
+.time-display .time-cal { flex: none; width: 16px; height: 16px; display: inline-flex; }
+.time-display .time-cal svg { width: 16px; height: 16px; stroke: #64748b; fill: none; stroke-width: 1.8; }
+input.time-native { position: absolute !important; left: 0; bottom: 0; width: 1px !important; height: 1px !important; opacity: 0 !important; pointer-events: none; border: 0 !important; padding: 0 !important; overflow: hidden; }
+input.time-native.time-native-visible { width: 100% !important; height: 38px !important; opacity: 1 !important; pointer-events: auto; }
+.basic-row { align-items: end; }
+
+/* 診所工具列 */
+.clinic-toolbar { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; margin: 4px 0 10px; }
+.clinic-select {
+    display: inline-flex; align-items: center; gap: 8px; height: 36px; padding: 0 6px 0 14px;
+    border: 1px solid #d5deea; border-radius: 999px; background: #fff; font-size: 13px; color: #475569;
+}
+.clinic-select-label { font-weight: 600; color: #334155; }
+.clinic-select select {
+    appearance: none; -webkit-appearance: none; height: 28px; border: 0; background: transparent;
+    padding: 0 26px 0 4px; font-size: 13px; color: #1e293b; cursor: pointer; outline: none;
+    background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' viewBox='0 0 24 24' fill='none' stroke='%2364748b' stroke-width='2.5' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpolyline points='6 9 12 15 18 9'/%3E%3C/svg%3E");
+    background-repeat: no-repeat; background-position: right 8px center;
+}
+.clinic-select:focus-within { border-color: #3b82f6; }
+.tool-btn {
+    display: inline-flex; align-items: center; justify-content: center; gap: 6px; height: 36px; padding: 0 16px;
+    border-radius: 999px; font-size: 13px; font-weight: 600; cursor: pointer; white-space: nowrap;
+    text-decoration: none; border: 1px solid transparent; transition: background .15s, border-color .15s;
+}
+.tool-btn-primary { background: #1877f2; color: #fff; }
+.tool-btn-primary:hover { background: #1264d1; }
+.tool-btn-primary:disabled { opacity: .6; cursor: progress; }
+.tool-btn-map { background: #eef5ff; color: #1d4ed8; border-color: #c7dbf7; }
+.tool-btn-map:hover { background: #e0edff; border-color: #93b8ee; text-decoration: none; }
+.tool-btn-map { margin-left: auto; }
+@media (max-width: 960px) { .tool-btn-map { margin-left: 0; } }
+
+
+/* ==========================================================
+   v5：血壓、懸停動畫、時間欄防溢出、矮螢幕不裁切、紀錄表
+   ========================================================== */
+
+/* ---------- 基本資料：任何寬度都不讓量測時間超出卡片 ---------- */
+.basic-row { grid-template-columns: minmax(0, 0.8fr) minmax(0, 1.15fr) minmax(0, 1.3fr); }
+.basic-row > .field-item, .field-item { min-width: 0; max-width: 100%; }
+.age-box, .age-box input, .gender-pills, .time-picker, button.time-display { min-width: 0; max-width: 100%; box-sizing: border-box; }
+.gender-pills { width: 100%; }
+.gender-pill { min-width: 0; flex: 1 1 0; white-space: nowrap; padding-left: 4px; padding-right: 4px; }
+@media (min-width: 961px) and (max-width: 1180px) {
+    .basic-row { grid-template-columns: minmax(0, 0.75fr) minmax(0, 1.2fr) minmax(0, 1.35fr); gap: 8px; }
+    button.time-display { padding: 0 8px 0 10px; }
+}
+
+/* ---------- 血壓（選填，預設收合） ---------- */
+.bp-block { margin-top: 8px; }
+.bp-toggle {
+    display: inline-flex; align-items: center; gap: 4px; border: 1px dashed #b9cbe0; background: #f8fbff;
+    color: #3b5b86; border-radius: 999px; padding: 3px 12px; font-size: 12px; cursor: pointer;
+}
+.bp-fields { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin-top: 6px; }
+.bp-fields.hidden { display: none; }
+.bp-input { display: inline-flex; align-items: center; gap: 5px; font-size: 12px; color: #475569; }
+.bp-input input {
+    width: 62px; height: 30px; padding: 2px 6px; border: 1px solid #d5deea; border-radius: 8px;
+    font-size: 14px; font-weight: 600; text-align: center; background: #fff;
+}
+.bp-input input:focus { outline: 2px solid #93c5fd; border-color: #3b82f6; }
+.bp-input span { font-size: 11px; color: #64748b; }
+.bp-slash { color: #94a3b8; font-weight: 600; }
+.bp-status, .bp-badge { font-size: 11.5px; font-weight: 600; border-radius: 999px; padding: 2px 8px; white-space: nowrap; }
+.bp-status:empty { display: none; }
+.bp-normal { color: #047857; background: #ecfdf5; }
+.bp-elevated { color: #b45309; background: #fffbeb; }
+.bp-high { color: #be123c; background: #fff1f2; }
+.bp-low { color: #1d4ed8; background: #eff6ff; }
+.bp-muted { color: #64748b; background: #f1f5f9; }
+.bp-none { color: #94a3b8; }
+.sub-record-btn { margin-top: 6px; }
+
+/* ---------- 圖表切換 ---------- */
+.chart-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap; margin-bottom: 6px; }
+.chart-head h3 { margin-bottom: 0; }
+.chart-switch { display: inline-flex; padding: 2px; border-radius: 999px; background: #eef2f7; border: 1px solid #e2e8f0; }
+.chart-switch-btn { border: 0; background: transparent; color: #475569; font-size: 12px; font-weight: 600; padding: 3px 10px; border-radius: 999px; cursor: pointer; }
+.chart-switch-btn.active { background: #fff; color: #1d4ed8; box-shadow: 0 1px 3px rgba(15, 23, 42, 0.12); }
+.main-chart .canvas-wrap { flex: 1; min-height: 0; }
+
+/* ---------- 紀錄明細表：表頭單行、不出現水平捲軸 ---------- */
+.record-table { table-layout: auto; }
+.record-table th { white-space: nowrap; padding: 6px 4px; font-size: 12px; }
+.record-table td { padding: 5px 4px; }
+.record-table .cell-time { font-size: 12px; }
+.sample-tag { font-size: 10px; padding: 0 4px; margin-left: 2px; }
+.record-table .row-actions { white-space: nowrap; text-align: right; }
+.record-table .icon-btn { width: 28px; height: 28px; padding: 0; display: inline-flex; align-items: center; justify-content: center; font-size: 12px; }
+.record-table .icon-btn + .icon-btn { margin-left: 2px; }
+.records-body { grid-template-columns: minmax(0, 1.45fr) minmax(0, 1fr); }
+
+/* ---------- 高度 <= 700px：不鎖高度，整頁自然捲動，左右欄完整顯示 ---------- */
+@media (min-width: 961px) and (max-height: 700px) {
+    html, body { height: auto; overflow: visible; }
+    .app-container { height: auto; min-height: 100dvh; overflow: visible; }
+    .main-stage, .tab-content.active { min-height: 0; height: auto; overflow: visible; }
+    .split-layout { align-items: stretch; }
+    .left-col, .right-col {
+        position: static; height: auto; max-height: none; overflow: visible;
+    }
+    .left-col { overflow-y: visible; }
+    .left-col .inner-box { min-height: 0; }
+    .right-col > * { flex-shrink: 0; }
+    .right-col .chat-feed { flex: 0 0 auto; min-height: 110px; max-height: 220px; }
+    .records-stack { overflow: visible; }
+}
+@media (min-width: 961px) and (max-width: 1180px) and (max-height: 700px) {
+    .split-layout { align-items: stretch; }
+    .right-col { position: static; height: auto; max-height: none; overflow: visible; }
+    .right-col .chat-feed { min-height: 110px; max-height: 220px; }
+}
+
+/* ---------- 懸停微動畫 ---------- */
+.primary-bar-btn, .sub-record-btn, .outline-btn, .text-btn, .tab-btn, .emergency-chip, .help-chip,
+.chip-btn, .gender-pill, .temp-step, button.time-display, .bp-toggle, .clinic-link-btn,
+.clinic-item, .tool-btn, .stat-tile, .record-table tbody tr, .icon-btn, .chart-switch-btn,
+.sample-btn, .call-119-btn, .primary-inline-btn, .nav-btn, .clinic-select {
+    transition: transform 0.18s ease, box-shadow 0.18s ease, background-color 0.18s ease, border-color 0.18s ease, color 0.18s ease;
+}
+@media (hover: hover) {
+    .primary-bar-btn:hover:not(:disabled) { transform: translateY(-2px); box-shadow: 0 8px 18px rgba(24, 119, 242, 0.28); }
+    .sub-record-btn:hover, .outline-btn:hover:not(:disabled), .clinic-link-btn:hover, .tool-btn:hover:not(:disabled),
+    .call-119-btn:hover, .primary-inline-btn:hover { transform: translateY(-1px); box-shadow: 0 4px 10px rgba(15, 23, 42, 0.10); }
+    .tab-btn:hover { transform: translateY(-1px); color: #1d4ed8; }
+    .emergency-chip:hover, .help-chip:hover { transform: translateY(-1px); box-shadow: 0 4px 10px rgba(15, 23, 42, 0.10); }
+    .chip-btn:hover { transform: translateY(-2px); box-shadow: 0 4px 10px rgba(59, 130, 246, 0.14); border-color: #93b8ee; }
+    .gender-pill:hover { transform: translateY(-1px); border-color: #93b8ee; }
+    .temp-step:hover { transform: scale(1.08); box-shadow: 0 2px 6px rgba(15, 23, 42, 0.12); }
+    button.time-display:hover { transform: translateY(-1px); box-shadow: 0 3px 8px rgba(15, 23, 42, 0.08); }
+    .bp-toggle:hover { transform: translateY(-1px); background: #eef5ff; border-color: #8fb2dc; }
+    .clinic-item:hover { transform: translateY(-2px); box-shadow: 0 6px 14px rgba(15, 23, 42, 0.08); border-color: #bfd4f2; }
+    .stat-tile:hover { transform: translateY(-2px); box-shadow: 0 6px 14px rgba(15, 23, 42, 0.08); }
+    .record-table tbody tr:hover { background-color: #f6f9ff; }
+    .icon-btn:hover { transform: translateY(-1px) scale(1.06); }
+    .chart-switch-btn:hover:not(.active) { color: #1d4ed8; }
+}
+.primary-bar-btn:active:not(:disabled), .sub-record-btn:active, .outline-btn:active, .chip-btn:active,
+.gender-pill:active, .temp-step:active, button.time-display:active, .tool-btn:active, .tab-btn:active,
+.emergency-chip:active, .help-chip:active, .icon-btn:active, .bp-toggle:active { transform: scale(0.98); }
+@media (prefers-reduced-motion: reduce) {
+    *, *::before, *::after { transition-duration: 0.001ms !important; animation-duration: 0.001ms !important; }
+    .primary-bar-btn:hover, .chip-btn:hover, .clinic-item:hover, .stat-tile:hover, .tab-btn:hover { transform: none !important; }
+}
+
+/* ==========================================================
+   v6：使用者對話泡泡高對比、聊天室撐滿右欄、右上「您好」膠囊
+   ========================================================== */
+.msg-row.user {
+    background: linear-gradient(135deg, #2563eb, #1d4ed8);
+    color: #ffffff;
+    padding: 9px 14px;
+    border-radius: 16px 16px 4px 16px;
+    box-shadow: 0 3px 10px rgba(37, 99, 235, 0.25);
+    font-weight: 500;
+    line-height: 1.6;
+}
+
+/* 右上「您好」膠囊 */
+.patient-name {
+    display: inline-flex; align-items: center; gap: 7px;
+    padding: 3px 12px 3px 4px; border-radius: 999px;
+    background: linear-gradient(135deg, #ffffff, #f1f7ff);
+    border: 1px solid #d6e4f7; box-shadow: 0 1px 3px rgba(15, 23, 42, 0.06);
+    font-size: 13.5px; font-weight: 600; color: #1e3a5f; line-height: 1;
+    white-space: nowrap;
+    transition: transform 0.18s ease, box-shadow 0.18s ease, border-color 0.18s ease;
+}
+.patient-avatar {
+    width: 24px; height: 24px; border-radius: 50%; flex: none;
+    display: inline-flex; align-items: center; justify-content: center;
+    background: linear-gradient(135deg, #3b82f6, #0ea5a4);
+}
+.patient-avatar svg { width: 15px; height: 15px; fill: none; stroke: #fff; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+@media (hover: hover) {
+    .patient-name:hover { transform: translateY(-1px); box-shadow: 0 4px 10px rgba(37, 99, 235, 0.14); border-color: #b6cdf0; }
+}
+@media (min-width: 961px) and (max-height: 760px) {
+    .patient-avatar { width: 22px; height: 22px; }
+    .patient-name { font-size: 13px; }
+}
+
+/* 聊天室撐滿右欄剩餘高度，消除「貼心就醫建議」下方空白 */
+@media (min-width: 961px) {
+    .split-layout { align-items: stretch; }
+    .right-col { display: flex; flex-direction: column; }
+    .right-col > .chat-feed {
+        flex: 1 1 0 !important;
+        min-height: 160px !important;
+        max-height: none !important;
+        overflow-y: auto;
+    }
+}
