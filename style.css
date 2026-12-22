@@ -1982,3 +1982,38 @@ button.patient-name:hover { transform: translateY(-1px); box-shadow: 0 3px 10px 
 .allergy-card.in-modal { border: none; background: none; padding: 0; }
 .allergy-card.in-modal .allergy-saved-hint { display: none; }
 @media (max-width: 720px) { .allergy-grid { grid-template-columns: 1fr; } .consult-ended { flex-wrap: wrap; } }
+
+/* ===== v10：過敏檔案彈窗排版修正 + 非緊急彈窗改用藍綠色上框線 ===== */
+.modal-box { border-top-color: #0d9488; }
+#emergency-modal .modal-box { border-top-color: var(--red); }
+
+#allergy-modal .allergy-modal-box {
+    width: min(580px, 92vw);
+    max-width: 580px;
+    max-height: 88vh;
+    overflow-y: auto;
+    overflow-x: hidden;
+    box-sizing: border-box;
+    text-align: left;
+    padding: 22px 24px;
+}
+#allergy-modal .allergy-modal-box h2 { text-align: center; font-size: 20px; margin-bottom: 6px; }
+#allergy-modal .allergy-modal-box .api-key-note { text-align: center; }
+#allergy-modal #allergy-modal-body { min-width: 0; }
+.allergy-card.in-modal { width: 100%; min-width: 0; box-sizing: border-box; }
+.allergy-card.in-modal .allergy-card-head h3 { display: none; }
+.allergy-card.in-modal .allergy-grid { grid-template-columns: minmax(0, 1fr); gap: 12px; }
+.allergy-card.in-modal .allergy-group { min-width: 0; padding: 10px 12px; border: 1px solid #e2e8f0; border-radius: 12px; background: #f8fafc; box-sizing: border-box; }
+.allergy-card.in-modal .allergy-group-title { text-align: left; }
+.allergy-card.in-modal .allergy-custom { min-width: 0; }
+.allergy-card.in-modal .allergy-custom input { flex: 1 1 auto; min-width: 0; box-sizing: border-box; }
+.allergy-card.in-modal .allergy-custom button { flex-shrink: 0; white-space: nowrap; }
+.allergy-card.in-modal .allergy-note-row { min-width: 0; white-space: nowrap; }
+.allergy-card.in-modal .allergy-note-row input { flex: 1 1 auto; min-width: 0; box-sizing: border-box; }
+.allergy-card.in-modal .allergy-chip { max-width: 100%; box-sizing: border-box; }
+#allergy-modal .modal-actions { margin-top: 14px; }
+#allergy-modal #allergy-modal-close { width: 100%; box-sizing: border-box; }
+@media (max-width: 480px) {
+    #allergy-modal .allergy-modal-box { padding: 18px 14px; }
+    .allergy-card.in-modal .allergy-note-row { flex-wrap: wrap; }
+}
