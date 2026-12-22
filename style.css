@@ -1874,3 +1874,52 @@ input.time-native.time-native-visible { width: 100% !important; height: 38px !im
         overflow-y: auto;
     }
 }
+
+/* ==========================================================
+   v7：附近院所定位置最近 5 間、推薦標註、工具列排版
+   ========================================================== */
+.clinic-toolbar { justify-content: flex-start; gap: 8px; }
+.tool-btn-map { margin-left: 0; }
+.clinic-summary {
+    margin: 0 0 8px; padding: 8px 12px; border-radius: 10px;
+    background: #eff6ff; border: 1px solid #bfdbfe; color: #1e3a8a; font-size: 12.5px; line-height: 1.55;
+}
+.clinic-summary.hidden { display: none; }
+.clinic-count-note { font-size: 11.5px; color: #64748b; margin: 2px 0 6px; }
+.clinic-info { min-width: 0; }
+.clinic-name { display: flex; align-items: center; flex-wrap: wrap; gap: 4px; }
+.rec-tag { margin-left: 2px; white-space: nowrap; }
+.rec-tag.best { color: #fff; background: linear-gradient(135deg, #2563eb, #1d4ed8); }
+.clinic-item.recommended { border-color: #93c5fd; background: #f5f9ff; }
+.empty-note .tool-btn { display: inline-flex; }
+
+/* ==========================================================
+   v8：前端 Gemini API Key 設定
+   ========================================================== */
+button.api-key-pill {
+    cursor: pointer; font-family: inherit; line-height: 1.3;
+    transition: transform 0.18s ease, box-shadow 0.18s ease, background-color 0.18s ease, border-color 0.18s ease;
+}
+@media (hover: hover) {
+    button.api-key-pill:hover { transform: translateY(-1px); box-shadow: 0 3px 8px rgba(15, 23, 42, 0.10); }
+}
+button.api-key-pill:focus-visible { outline: 2px solid #3b82f6; outline-offset: 2px; }
+.api-key-box { width: min(460px, calc(100vw - 32px)); text-align: left; position: relative; }
+.api-key-box h2 { font-size: 18px; margin-bottom: 8px; }
+.api-key-note { font-size: 12.5px; color: #475569; line-height: 1.6; margin-bottom: 12px; }
+.api-key-note a { color: #1d4ed8; }
+.api-key-label { display: block; font-size: 12.5px; color: #475569; margin: 8px 0 4px; font-weight: 600; }
+.api-key-input-row { display: flex; gap: 8px; }
+.api-key-input-row input {
+    flex: 1; min-width: 0; height: 38px; padding: 0 10px; border: 1px solid #d5deea; border-radius: 10px; font-size: 14px;
+}
+.api-key-input-row input:focus { outline: 2px solid #93c5fd; border-color: #3b82f6; }
+.api-model-select { width: 100%; height: 38px; padding: 0 10px; border: 1px solid #d5deea; border-radius: 10px; font-size: 14px; background: #fff; }
+.api-key-feedback { margin-top: 10px; padding: 8px 10px; border-radius: 10px; font-size: 12.5px; line-height: 1.55; }
+.api-key-feedback.hidden { display: none; }
+.api-key-feedback.ok { background: #ecfdf5; color: #047857; border: 1px solid #a7f3d0; }
+.api-key-feedback.err { background: #fff1f2; color: #be123c; border: 1px solid #fecdd3; }
+.api-key-feedback.info { background: #eff6ff; color: #1e40af; border: 1px solid #bfdbfe; }
+.api-key-actions { flex-direction: row; justify-content: flex-end; margin-top: 14px; flex-wrap: wrap; }
+.api-key-actions .primary-inline-btn { min-width: 120px; }
+.api-key-close { display: block; margin: 8px 0 0 auto; }
