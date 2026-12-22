@@ -3,252 +3,393 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>智慧健康與就醫輔助系統 - AI醫療輔助系統</title>
-    <link rel="stylesheet" href="style.css">
-    <!-- Chart.js 圖表庫 -->
+    <title>智慧就醫小幫手 — 症狀諮詢與就醫導航</title>
+    <link rel="stylesheet" href="style.css?v=6">
     <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+    <link rel="icon" href="data:image/svg+xml,<svg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 100 100%22><text y=%22.9em%22 font-size=%2290%22>🩺</text></svg>">
 </head>
 <body>
     <div class="app-container">
-        <!-- 頂部導覽列 -->
-        <header class="app-header">
-            <div class="logo-area">
-                <h1>智慧健康與就醫輔助系統</h1>
-                <span class="sub-logo">AI 醫療輔助系統（第七組專題）</span>
-            </div>
-            
-            <!-- API Key 設定區域 -->
-            <div class="api-key-config">
-                <input type="password" id="api-key-input" placeholder="貼上 Gemini API Key (選填)">
-                <button id="save-key-btn" class="secondary-btn">儲存 Key</button>
+        <!-- 頂部主卡片 -->
+        <header class="top-banner card">
+            <div class="brand-left">
+                <div class="brand-mark" aria-hidden="true">🩺</div>
+                <div class="brand-text">
+                    <h1>智慧就醫小幫手 — 症狀諮詢與就醫導航</h1>
+                    <p>陪您一起看懂症狀、找到對的醫生</p>
+                </div>
             </div>
 
-            <!-- 分頁導覽 -->
-            <nav class="nav-tabs">
-                <button class="tab-btn active" data-target="symptom-tab">症狀對話與分析</button>
-                <button class="tab-btn" data-target="dashboard-tab">健康趨勢儀表板</button>
-                <button class="tab-btn" data-target="history-clinic-tab">紀錄與附近診所</button>
-                <button class="tab-btn alert-tab-btn" data-target="emergency-tab">▲ 緊急警示測試</button>
-            </nav>
+            <div class="brand-right">
+                <span id="api-status-badge" class="status-badge connected">已連結 AI 醫療助手</span>
+                <span class="patient-name"><span class="patient-avatar" aria-hidden="true"><svg viewBox="0 0 24 24"><circle cx="12" cy="8.5" r="3.6"/><path d="M4.8 19.5c1.2-3.6 3.9-5.4 7.2-5.4s6 1.8 7.2 5.4"/></svg></span><span>您好</span></span>
+            </div>
         </header>
 
-        <!-- 主要內容區 (滿版固定) -->
-        <main class="app-content">
-            <!-- 1. 症狀對話與分析 -->
-            <section id="symptom-tab" class="tab-content active">
-                <div class="split-view">
-                    <!-- 左側：基本資訊與快捷選擇 -->
-                    <div class="side-panel card">
-                        <!-- 第一區塊：個人基本資訊與自訂時間體溫紀錄 -->
-                        <div class="panel-section">
-                            <h3>基本健康資訊與體溫紀錄</h3>
-                            <div class="form-grid">
-                                <div class="form-group">
-                                    <label for="age">年齡</label>
-                                    <input type="number" id="age" value="28">
+        <!-- 底線式分頁導覽列 -->
+        <div class="nav-strip">
+            <nav class="underline-tabs" role="tablist" aria-label="主要功能分頁">
+                <button type="button" class="tab-btn active" role="tab" id="tab-symptom" aria-controls="symptom-tab" aria-selected="true" data-target="symptom-tab">💬 症狀對話與分診</button>
+                <button type="button" class="tab-btn" role="tab" id="tab-dashboard" aria-controls="dashboard-tab" aria-selected="false" data-target="dashboard-tab">📈 我的健康紀錄</button>
+                <button type="button" class="tab-btn" role="tab" id="tab-clinic" aria-controls="history-clinic-tab" aria-selected="false" data-target="history-clinic-tab">🏥 找附近診所與導航</button>
+            </nav>
+
+            <div class="nav-actions">
+                <button type="button" id="open-emergency-tab-btn" class="emergency-chip">🚨 緊急就醫指引</button>
+                <button type="button" id="guide-toggle-btn" class="help-chip" aria-expanded="false" aria-controls="usage-guide-banner">❓ 使用說明</button>
+            </div>
+        </div>
+
+        <!-- 使用說明列 -->
+        <div id="usage-guide-banner" class="guide-banner hidden">
+            <strong>使用說明：</strong>先在左側填寫年齡、性別、體溫與勾選症狀，再於右側描述狀況並按下方藍色按鈕開始分析；若出現胸痛、呼吸困難請立即點選「緊急就醫指引」或撥打 119。
+        </div>
+
+        <!-- 主內容 -->
+        <main class="main-stage">
+            <!-- 1. 症狀對話與分診 -->
+            <section id="symptom-tab" class="tab-content active" role="tabpanel" aria-labelledby="tab-symptom">
+                <div class="split-layout">
+                    <!-- 左側：第一步 -->
+                    <div class="left-col card">
+                        <h2 class="panel-heading">第一步：填寫您的基本狀況＆症狀</h2>
+
+                        <div class="inner-box">
+                            <h3 class="box-title">基本資料</h3>
+                            <div class="basic-row">
+                                <div class="field-item age-field">
+                                    <label for="age">年齡：</label>
+                                    <div class="age-box">
+                                        <input type="number" id="age" min="0" max="120" value="28">
+                                        <span>歲</span>
+                                    </div>
                                 </div>
-                                <div class="form-group">
-                                    <label for="gender">性別</label>
-                                    <select id="gender">
+
+                                <div class="field-item gender-field">
+                                    <label>性別：</label>
+                                    <div class="gender-pills" role="group" aria-label="性別">
+                                        <button type="button" class="gender-pill active" data-gender="男" aria-pressed="true">♂ 男生</button>
+                                        <button type="button" class="gender-pill" data-gender="女" aria-pressed="false">♀ 女生</button>
+                                    </div>
+                                    <select id="gender" class="sr-only" aria-hidden="true">
                                         <option value="男" selected>男</option>
                                         <option value="女">女</option>
                                     </select>
                                 </div>
-                                <div class="form-group">
-                                    <label for="record-time">記錄時間</label>
-                                    <input type="datetime-local" id="record-time">
-                                </div>
-                                <div class="form-group">
-                                    <label for="temp">量測體溫 (°C)</label>
-                                    <input type="number" step="0.1" id="temp" value="38.2">
-                                </div>
-                                <div class="form-group span-2">
-                                    <label for="severity">症狀程度 (1-10)：<span id="severity-val">6 分</span></label>
-                                    <input type="range" id="severity" min="1" max="10" value="6">
+
+                                <div class="field-item time-field">
+                                    <label for="record-time-btn">量測時間：</label>
+                                    <div class="time-picker">
+                                        <button type="button" id="record-time-btn" class="time-display" aria-haspopup="dialog" title="點擊選擇量測日期與時間" style="appearance:none;-webkit-appearance:none">
+                                            <span id="record-time-text">今天 --:--</span>
+                                            <span class="time-cal" aria-hidden="true"><svg viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="16" rx="3"/><path d="M3 10h18M8 3v4M16 3v4"/></svg></span>
+                                        </button>
+                                        <input type="datetime-local" id="record-time" class="time-native" tabindex="-1" aria-hidden="true" style="position:absolute;left:0;bottom:0;width:1px;height:1px;opacity:0;border:0;padding:0;pointer-events:none;overflow:hidden">
+                                    </div>
                                 </div>
                             </div>
-                            <button id="add-record-btn" class="secondary-btn-full mb-10">➕ 記錄自訂時間與體溫</button>
                         </div>
 
-                        <hr class="section-divider">
+                        <div class="inner-box">
+                            <h3 class="box-title">體溫與不舒服程度</h3>
+                            <div class="vitals-row">
+                                <div class="temp-col">
+                                    <label for="temp">目前體溫：</label>
+                                    <div class="temp-readout tone-normal" id="temp-pill">
+                                        <button type="button" class="temp-step" id="temp-minus" aria-label="體溫減少 0.1 度">−</button>
+                                        <span class="temp-input-wrap">
+                                            <input type="number" step="0.1" min="34" max="43" id="temp" value="36.5" inputmode="decimal" aria-label="目前體溫（可直接輸入）" title="可直接輸入體溫，或用兩側 − / ＋ 調整">
+                                        </span>
+                                        <span class="temp-unit">°C</span>
+                                        <button type="button" class="temp-step" id="temp-plus" aria-label="體溫增加 0.1 度">＋</button>
+                                        <p id="temp-status-text" class="temp-note normal">（體溫正常）</p>
+                                    </div>
+                                    <p class="temp-hint">可直接輸入數字，或按 − / ＋ 每次調整 0.1°C</p>
+                                </div>
 
-                        <!-- 第二區塊：常用衛教快捷卡片 -->
-                        <div class="panel-section">
-                            <h3>常用衛教快捷卡片</h3>
-                            <div class="form-group">
-                                <label>選擇主題快捷按鈕：</label>
-                                <div class="quick-tags">
-                                    <button type="button" class="tag-btn" data-symptom="發燒流鼻水">🌡️ 發燒流鼻水</button>
-                                    <button type="button" class="tag-btn" data-symptom="胃痛胃酸逆流">💊 胃痛胃酸逆流</button>
-                                    <button type="button" class="tag-btn" data-symptom="關節扭傷腫脹">🩹 關節扭傷腫脹</button>
-                                    <button type="button" class="tag-btn danger" data-symptom="胸痛呼吸困難">💔 ⚠️ 胸痛呼吸困難</button>
+                                <div class="severity-col">
+                                    <div class="severity-top">
+                                        <label for="severity">不舒服程度 (1~10)：</label>
+                                        <strong id="severity-val">3 分</strong>
+                                    </div>
+                                    <input type="range" id="severity" min="1" max="10" value="3">
+                                    <div class="slider-scale" aria-hidden="true">
+                                        <span>1 輕微</span>
+                                        <span>→　5 中等　→</span>
+                                        <span>10 非常難受</span>
+                                    </div>
                                 </div>
                             </div>
-                            <button id="generate-preset-btn" class="primary-btn mb-10">生成標準衛教指引</button>
+                            <div class="bp-block">
+                                <button type="button" id="bp-toggle-btn" class="bp-toggle" aria-expanded="false" aria-controls="bp-fields">＋ 同時記錄血壓（選填）</button>
+                                <div id="bp-fields" class="bp-fields hidden">
+                                    <label class="bp-input">收縮壓<input type="number" id="bp-sys" min="60" max="250" step="1" inputmode="numeric" placeholder="120" aria-label="收縮壓（mmHg）"><span>mmHg</span></label>
+                                    <span class="bp-slash" aria-hidden="true">/</span>
+                                    <label class="bp-input">舒張壓<input type="number" id="bp-dia" min="30" max="160" step="1" inputmode="numeric" placeholder="80" aria-label="舒張壓（mmHg）"><span>mmHg</span></label>
+                                    <span id="bp-status" class="bp-status" aria-live="polite"></span>
+                                </div>
+                            </div>
+                            <button type="button" id="add-record-btn" class="sub-record-btn">➕ 記錄這次體溫與健康狀態</button>
                         </div>
 
-                        <!-- 預設隱藏的標準衛教建議結果區 -->
-                        <div id="standard-education-card" class="preset-card hidden">
-                            <h4>📋 標準就醫與衛教指引</h4>
-                            <div class="preset-item">
-                                <strong>建議就診科別：</strong> <span id="preset-dept">一般內科 / 耳鼻喉科</span>
-                            </div>
-                            <div class="preset-item">
-                                <strong>建議醫療層級：</strong> <span id="preset-level">建議先至【基層診所】初步診斷</span>
-                            </div>
-                            <div class="preset-box">
-                                <h5>📝 看診前準備 CheckList：</h5>
-                                <ul id="preset-checklist">
-                                    <li>✓ 攜帶健保卡與身份證件</li>
-                                    <li>✓ 紀錄體溫變化與發燒時間</li>
-                                    <li>✓ 整理目前服用的常備藥物清單</li>
-                                </ul>
-                            </div>
-                            <div class="preset-box">
-                                <h5>💬 看診溝通小抄：</h5>
-                                <p id="preset-script">「醫師您好，我近期感到身體不適，想請醫師協助評估。」</p>
+                        <div class="inner-box">
+                            <h3 class="box-title">點擊選取您有的不舒服（可多選）</h3>
+                            <div class="symptom-chips" id="symptom-tags">
+                                <button type="button" class="chip-btn" aria-pressed="false" data-symptom="發燒">🌡️ 發燒</button>
+                                <button type="button" class="chip-btn" aria-pressed="false" data-symptom="咳嗽">🗣️ 咳嗽</button>
+                                <button type="button" class="chip-btn" aria-pressed="false" data-symptom="流鼻水">🤧 流鼻水</button>
+                                <button type="button" class="chip-btn" aria-pressed="false" data-symptom="頭痛">🤕 頭痛</button>
+                                <button type="button" class="chip-btn" aria-pressed="false" data-symptom="喉嚨痛">👅 喉嚨痛</button>
+                                <button type="button" class="chip-btn" aria-pressed="false" data-symptom="肌肉痠痛">⚡ 肌肉痠痛</button>
+                                <button type="button" class="chip-btn" aria-pressed="false" data-symptom="胃痛胃酸逆流">💊 胃痛/逆流</button>
+                                <button type="button" class="chip-btn" aria-pressed="false" data-symptom="關節扭傷腫脹">🩹 扭傷腫脹</button>
+                                <button type="button" class="chip-btn danger" aria-pressed="false" data-symptom="胸痛呼吸困難">💔 胸痛/呼吸困難</button>
                             </div>
                         </div>
+
+                        <button type="button" id="send-btn" class="primary-bar-btn">✨ 點此開始 AI 症狀分析與建議 ✨</button>
+
                     </div>
 
-                    <!-- 右側：獨立 Gemini API AI 醫療分診對話視窗 -->
-                    <div class="chat-panel card">
-                        <div class="chat-header">
-                            <h3>AI 醫療分診助手對話視窗 (API 連線)</h3>
-                            <button id="clear-chat-btn" class="text-btn">清除對話</button>
+                    <!-- 右側：第二步 -->
+                    <div class="right-col card">
+                        <div class="right-head">
+                            <h2 class="panel-heading">第二步：AI 醫療助手為您分析</h2>
+                            <button type="button" id="clear-chat-btn" class="text-btn">清除對話</button>
                         </div>
-                        
-                        <!-- 訊息滾動區 -->
-                        <div id="chat-messages" class="chat-messages">
-                            <div class="message system-msg">
-                                👨‍⚕️ 您好！我是 AI 醫療健康助手。請在下方輸入框詳細描述您的身體不適症狀，我將透過雲端 AI 為您提供個性化的分診評估與看診指引。
+
+                        <div id="chat-messages" class="chat-feed">
+                            <div class="msg-row ai">
+                                <div class="bot-badge" aria-hidden="true">🤖</div>
+                                <div class="bot-bubble">
+                                    <div class="bot-title">智慧醫療小幫手（已連線）</div>
+                                    <p>您好！我是您的健康小助手。請先在左側填寫體溫、點選不舒服的地方，再用平常說話的方式告訴我症狀與持續時間。</p>
+                                </div>
                             </div>
                         </div>
 
-                        <!-- 對話輸入區 -->
-                        <div class="chat-input-area">
-                            <textarea id="chat-input" placeholder="請詳細描述您的不適症狀（例如：從前天晚上開始出現喉嚨劇痛、乾咳、流鼻水，體溫約 37.8 度...）" rows="2"></textarea>
-                            <button id="send-btn" class="chat-send-btn">發送</button>
+                        <div class="composer-box">
+                            <label for="chat-input">請在下方輸入您的症狀（例如：前天晚上開始發燒、流鼻水，喉嚨有點痛）：</label>
+                            <textarea id="chat-input" rows="3" maxlength="500" placeholder="前天晚上開始發燒到 38.2 度，有咳嗽和流鼻水，頭有點脹痛，感覺很累..."></textarea>
+                            <div class="char-counter" aria-live="polite"><span id="char-count">0</span> / 500 字</div>
+                        </div>
+
+                        <div class="tip-card">
+                            <h4>💡 貼心就醫建議：</h4>
+                            <ul id="advice-bullet-list">
+                                <li><strong>症狀初步評估：</strong>可能有上呼吸道感染（感冒／流感），建議多喝水休息。</li>
+                                <li><strong>建議看診科別：</strong>耳鼻喉科 或 一般家醫科</li>
+                                <li><strong>就醫指引：</strong>若持續高燒超過 38.5°C、呼吸急促或極度虛弱，請立即前往醫院就診。</li>
+                            </ul>
+                            <details id="standard-education-card" class="edu-details">
+                                <summary>📋 標準就醫與衛教指引<span class="edu-summary-hint">看診準備與溝通小抄</span></summary>
+                                <div class="edu-body">
+                                    <p><strong>建議就診科別：</strong><span id="preset-dept">一般內科 / 家醫科</span></p>
+                                    <p><strong>建議醫療層級：</strong><span id="preset-level">建議先至基層診所評估</span></p>
+                                    <ul id="preset-checklist"></ul>
+                                    <p class="script-box" id="preset-script"></p>
+                                </div>
+                            </details>
+                            <div class="tip-actions">
+                                <button type="button" id="jump-clinic-btn" class="clinic-link-btn">📍 查看附近推薦診所</button>
+                                <span class="disclaimer-note">※ 本服務僅供衛教參考，不能取代醫師診斷；緊急狀況請撥 119。</span>
+                            </div>
                         </div>
                     </div>
                 </div>
             </section>
 
-            <!-- 2. 健康趨勢儀表板 -->
-            <section id="dashboard-tab" class="tab-content">
-                <div class="scrollable-content">
-                    <h2>每日症狀與健康指標追蹤儀表板</h2>
-                    <div class="dashboard-stats">
-                        <div class="stat-card">
+            <!-- 2. 我的健康紀錄 -->
+            <section id="dashboard-tab" class="tab-content" role="tabpanel" aria-labelledby="tab-dashboard">
+                <div class="card section-stack records-stack">
+                    <div class="section-head">
+                        <h2>我的健康紀錄：體溫與不舒服程度追蹤</h2>
+                        <div class="head-actions">
+                            <button type="button" id="load-sample-records-btn" class="outline-btn small">🧪 載入範例紀錄</button>
+                            <button type="button" id="export-csv-btn" class="outline-btn small">⬇️ 匯出 CSV</button>
+                            <button type="button" id="export-json-btn" class="outline-btn small">⬇️ 匯出 JSON</button>
+                        </div>
+                    </div>
+                    <div class="stats-grid">
+                        <div class="stat-tile">
+                            <span>最新體溫</span>
+                            <h3 id="latest-temp">尚無紀錄</h3>
+                            <small id="latest-temp-note">請先到「症狀諮詢與分診」記錄體溫</small>
+                        </div>
+                        <div class="stat-tile">
                             <span>近 7 天平均體溫</span>
                             <h3 id="avg-temp">尚無紀錄</h3>
-                            <span class="trend-down" id="avg-temp-trend">請先於左側新增健康紀錄</span>
+                            <small id="avg-temp-trend">—</small>
                         </div>
-                        <div class="stat-card">
-                            <span>平均症狀嚴重度</span>
-                            <h3 id="avg-severity">尚無紀錄</h3>
-                            <span class="trend-good" id="avg-severity-trend">尚無數據</span>
+                        <div class="stat-tile">
+                            <span>最新不舒服程度</span>
+                            <h3 id="latest-severity">尚無紀錄</h3>
+                            <small id="latest-severity-note">—</small>
                         </div>
-                        <div class="stat-card">
-                            <span>最新紀錄時間與體溫</span>
-                            <h3 id="latest-time" style="font-size: 15px; margin-top: 8px;">尚無紀錄</h3>
-                            <span class="tip" id="main-symptom-tip">即時同步數據中</span>
+                        <div class="stat-tile">
+                            <span>紀錄筆數</span>
+                            <h3 id="record-count">0 筆</h3>
+                            <small id="record-range">—</small>
+                        </div>
+                    </div>
+
+                    <div class="records-body" id="records-body">
+                        <div class="chart-tile main-chart">
+                            <div class="chart-head"><h3 id="chart-title">體溫與不舒服程度變化 <small class="chart-sub">（依量測時間排序，最多顯示最近 14 筆）</small></h3>
+                                <div class="chart-switch" role="group" aria-label="切換圖表">
+                                    <button type="button" class="chart-switch-btn active" data-chart="vitals" aria-pressed="true">體溫與不舒服</button>
+                                    <button type="button" class="chart-switch-btn" data-chart="bp" aria-pressed="false">血壓趨勢</button>
+                                </div></div>
+                            <div class="canvas-wrap"><canvas id="healthChart" aria-label="體溫與不舒服程度變化圖" role="img"></canvas></div>
+                        </div>
+                        <div class="record-list-tile">
+                            <h3>紀錄明細</h3>
+                            <div class="record-table-wrap">
+                                <table class="record-table">
+                                    <thead>
+                                        <tr><th scope="col">量測時間</th><th scope="col">體溫</th><th scope="col">血壓</th><th scope="col">不舒服</th><th scope="col"><span class="sr-only">操作</span></th></tr>
+                                    </thead>
+                                    <tbody id="record-table-body"></tbody>
+                                </table>
+                            </div>
                         </div>
                     </div>
 
-                    <div class="charts-container">
-                        <div class="chart-box">
-                            <h3>體溫歷史變化趨勢圖 (°C)</h3>
-                            <div class="canvas-wrapper">
-                                <canvas id="tempChart"></canvas>
-                            </div>
-                        </div>
-                        <div class="chart-box">
-                            <h3>症狀嚴重度評分歷史 (1-10)</h3>
-                            <div class="canvas-wrapper">
-                                <canvas id="severityChart"></canvas>
-                            </div>
-                        </div>
-                    </div>
-                </div>
-            </section>
-
-            <!-- 3. 紀錄管理與智慧附近醫院查詢 (結合定位與科別篩選) -->
-            <section id="history-clinic-tab" class="tab-content">
-                <div class="scrollable-content">
-                    <div class="grid-2col">
-                        <div class="card">
-                            <div class="history-header">
-                                <h2>歷史查詢與分析紀錄</h2>
-                                <button id="clear-history-btn" class="text-btn">清空歷史</button>
-                            </div>
-                            <div id="history-list" class="history-list">
-                                <div class="empty-history">目前尚無歷史查詢紀錄</div>
-                            </div>
-                        </div>
-
-                        <div class="card">
-                            <div class="clinic-header-area">
-                                <h2>附近醫療院所智慧導航</h2>
-                                <button id="get-location-btn" class="secondary-btn">📍 取得我的位置與智慧推薦</button>
-                            </div>
-                            <p class="location-status" id="location-status">狀態：顯示預設推薦醫院，點擊上方按鈕可透過 GPS 定位搜尋附近診所。</p>
-                            <div id="clinic-list" class="clinic-list">
-                                <!-- 動態產生的醫院列表 -->
-                            </div>
+                    <div id="records-empty" class="empty-state hidden">
+                        <div class="empty-icon" aria-hidden="true">📈</div>
+                        <h3>目前還沒有健康紀錄</h3>
+                        <p>到「症狀諮詢與分診」填寫體溫與不舒服程度，按下「記錄這次體溫與健康狀態」，就能在這裡看到變化趨勢。</p>
+                        <div class="empty-actions">
+                            <button type="button" class="outline-btn" data-goto="symptom-tab">前往記錄體溫</button>
+                            <button type="button" class="text-btn" id="load-sample-records-btn-2">或載入範例紀錄看看效果</button>
                         </div>
                     </div>
                 </div>
             </section>
 
-            <!-- 4. 美化後的緊急警示測試 -->
-            <section id="emergency-tab" class="tab-content">
-                <div class="scrollable-content">
-                    <div class="card emergency-redesigned-card">
-                        <div class="emergency-badge">🚨 急重症即時監測保護中</div>
-                        <h2>急重症緊急醫療警示系統</h2>
-                        <p class="emergency-subtitle">當系統偵測到胸痛、呼吸困難、急性偏癱或重度失血等高風險急症關鍵字時，將立即中斷衛教流程並啟動緊急救援提醒。</p>
-                        
-                        <div class="emergency-steps-grid">
-                            <div class="step-box">
-                                <div class="step-num">1</div>
-                                <h4>辨識高危症狀</h4>
-                                <p>包含持續胸痛、呼吸急促、冒冷汗或劇烈腹痛等急重症表現。</p>
-                            </div>
-                            <div class="step-box">
-                                <div class="step-num">2</div>
-                                <h4>中斷一般衛教</h4>
-                                <p>系統將暫停常規諮詢，主動彈出紅色全螢幕警報防護視窗。</p>
-                            </div>
-                            <div class="step-box">
-                                <div class="step-num">3</div>
-                                <h4>引導緊急就醫</h4>
-                                <p>即時提供 119 急救撥號引導與鄰近醫院急診室位置導航。</p>
-                            </div>
+            <!-- 3. 找附近診所與導航 -->
+            <section id="history-clinic-tab" class="tab-content" role="tabpanel" aria-labelledby="tab-clinic">
+                <div class="two-col-grid">
+                    <div class="card equal-panel">
+                        <div class="section-head">
+                            <h2>歷史查詢與分析紀錄</h2>
+                            <button type="button" id="clear-history-btn" class="text-btn">清空歷史</button>
                         </div>
+                        <div id="history-list" class="history-list">
+                            <div class="empty-note">目前尚無歷史查詢紀錄</div>
+                        </div>
+                    </div>
 
-                        <div class="emergency-action-area">
-                            <button id="test-emergency-btn" class="danger-btn-lg">🚨 模擬觸發急重症警示彈窗</button>
-                            <span class="action-tip">點擊測試系統高風險自動警報與聯絡機制</span>
+                    <div class="card equal-panel">
+                        <div class="section-head">
+                            <h2>附近醫療院所智慧導航</h2>
                         </div>
+                        <div class="clinic-toolbar">
+                            <label class="clinic-select" for="clinic-specialty-filter">
+                                <span class="clinic-select-label">科別</span>
+                                <select id="clinic-specialty-filter">
+                                    <option value="all">全部科別</option>
+                                </select>
+                            </label>
+                            <button type="button" id="get-location-btn" class="tool-btn tool-btn-primary">📍 依目前位置計算距離</button>
+                            <a id="gmaps-nearby-clinic" class="tool-btn tool-btn-map map-link" target="_blank" rel="noopener" href="https://www.google.com/maps/search/?api=1&query=%E9%99%84%E8%BF%91%E8%A8%BA%E6%89%80">🗺️ 在 Google 地圖搜尋附近診所</a>
+                        </div>
+                        <p id="location-status" class="status-note">目前顯示：新北市三重區的範例院所。按「依目前位置計算距離」會依您目前的位置由近到遠排序；若不在三重區，可直接按「在 Google 地圖搜尋附近診所」。</p>
+                        <div id="clinic-list" class="clinic-list"></div>
+                    </div>
+                </div>
+            </section>
+
+            <!-- 4. 緊急就醫指引 -->
+            <section id="emergency-tab" class="tab-content" role="tabpanel" aria-label="緊急就醫指引">
+                <div class="card emergency-card">
+                    <span class="emergency-tag">🚨 急重症即時監測保護中</span>
+                    <h2>急重症緊急醫療警示系統</h2>
+                    <p class="emergency-desc">當系統偵測到胸痛、呼吸困難、急性偏癱或重度失血等高風險急症時，會主動跳出警示並提供 119 撥號引導。</p>
+
+                    <div class="emergency-steps">
+                        <div class="step-card">
+                            <div class="num">1</div>
+                            <h4>辨識高危症狀</h4>
+                            <p>持續胸痛、呼吸急促、冒冷汗或劇烈腹痛。</p>
+                        </div>
+                        <div class="step-card">
+                            <div class="num">2</div>
+                            <h4>中斷一般衛教</h4>
+                            <p>暫停常規諮詢，彈出紅色緊急提醒視窗。</p>
+                        </div>
+                        <div class="step-card">
+                            <div class="num">3</div>
+                            <h4>引導緊急就醫</h4>
+                            <p>提供 119 急救撥號與鄰近急診室導航。</p>
+                        </div>
+                    </div>
+
+                    <div class="emergency-center">
+                        <button type="button" id="test-emergency-btn" class="danger-cta">🚨 模擬觸發急重症警示彈窗</button>
+                        <a class="outline-btn map-link" target="_blank" rel="noopener" href="https://www.google.com/maps/search/?api=1&query=%E9%99%84%E8%BF%91%E6%80%A5%E8%A8%BA%E9%86%AB%E9%99%A2">🗺️ 搜尋附近急診醫院</a>
+                    </div>
+                    <div class="emergency-signs">
+                        <h3>⚠️ 出現以下危險徵兆，請立即撥打 119 或前往急診</h3>
+                        <ul>
+                            <li>胸痛、胸悶或呼吸困難</li>
+                            <li>突然昏倒、意識不清或叫不醒</li>
+                            <li>單側手腳無力、臉歪、說話不清楚（疑似中風）</li>
+                            <li>大量出血且無法止血</li>
+                            <li>體溫 40°C 以上、抽搐或嚴重脫水</li>
+                            <li>嚴重過敏：嘴唇或舌頭腫脹、全身起疹且呼吸不順</li>
+                        </ul>
                     </div>
                 </div>
             </section>
         </main>
     </div>
 
-    <!-- 緊急警示彈窗 Modal -->
-    <div id="emergency-modal" class="modal hidden">
-        <div class="modal-content danger-modal-content">
-            <h2>⚠️ 急重症警示：請立即尋求緊急醫療協助</h2>
-            <p>系統偵測到高風險急重症症狀！為保障您的生命安全，請立即撥打 119 或由他人陪同前往最近的醫院急診室！</p>
-            <div class="modal-btn-group">
-                <a href="tel:119" class="primary-btn" style="text-decoration: none; display: inline-block; margin-bottom: 8px; background: #c53030;">📞 立即撥打 119 急救電話</a>
-                <button id="close-modal-btn" class="secondary-btn" style="width: 100%;">我知道了，關閉提示</button>
+    <!-- 緊急警示彈窗 -->
+    <div id="emergency-modal" class="modal hidden" role="dialog" aria-modal="true" aria-labelledby="emergency-title">
+        <div class="modal-box">
+            <h2 id="emergency-title">⚠️ 急重症警示：請立即尋求緊急醫療協助</h2>
+            <p>系統偵測到高風險急重症症狀！請立即撥打 119 或由他人陪同前往最近的醫院急診室。</p>
+            <div class="modal-actions">
+                <a href="tel:119" class="call-119-btn">📞 立即撥打 119 急救電話</a>
+                <a class="outline-btn map-link" target="_blank" rel="noopener" href="https://www.google.com/maps/search/?api=1&query=%E9%99%84%E8%BF%91%E6%80%A5%E8%A8%BA%E9%86%AB%E9%99%A2">🗺️ 搜尋附近急診醫院</a>
+                <button type="button" id="close-modal-btn" class="outline-btn">我知道了，關閉提示</button>
             </div>
         </div>
     </div>
 
-    <script src="script.js"></script>
+    <!-- 編輯健康紀錄彈窗 -->
+    <div id="edit-record-modal" class="modal hidden" role="dialog" aria-modal="true" aria-labelledby="edit-record-title">
+        <form class="modal-box edit-box" id="edit-record-form" novalidate>
+            <h2 id="edit-record-title">✏️ 編輯健康紀錄</h2>
+            <div class="edit-fields">
+                <label>量測時間
+                    <input type="datetime-local" id="edit-time" required>
+                </label>
+                <label>體溫 (°C)
+                    <input type="number" id="edit-temp" step="0.1" min="34" max="43" required>
+                </label>
+                <label>收縮壓 (mmHg，選填)
+                    <input type="number" id="edit-sys" min="60" max="250" step="1" placeholder="未記錄">
+                </label>
+                <label>舒張壓 (mmHg，選填)
+                    <input type="number" id="edit-dia" min="30" max="160" step="1" placeholder="未記錄">
+                </label>
+                <label>不舒服程度 (1~10)
+                    <input type="number" id="edit-severity" min="1" max="10" step="1" required>
+                </label>
+            </div>
+            <p id="edit-error" class="edit-error hidden"></p>
+            <div class="modal-actions">
+                <button type="button" id="edit-cancel-btn" class="outline-btn">取消</button>
+                <button type="submit" class="primary-inline-btn">儲存修改</button>
+            </div>
+        </form>
+    </div>
+
+    <!-- 頁面內提示訊息 -->
+    <div id="toast-container" class="toast-container" role="status" aria-live="polite"></div>
+
+    <script src="script.js?v=6"></script>
 </body>
 </html>
