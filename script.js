@@ -43,6 +43,7 @@ document.addEventListener('DOMContentLoaded', () => {
         t.className = `toast toast-${type}`;
         const icon = type === 'error' ? '⚠️' : type === 'info' ? 'ℹ️' : '✅';
         t.innerHTML = `<span aria-hidden="true">${icon}</span><span>${escapeHtml(message)}</span>`;
+        while (box.children.length >= 2) box.firstElementChild.remove();
         box.appendChild(t);
         requestAnimationFrame(() => t.classList.add('show'));
         setTimeout(() => {
@@ -282,34 +283,230 @@ document.addEventListener('DOMContentLoaded', () => {
     function saveRecords() { localStorage.setItem('medical_record_logs', JSON.stringify(userRecordLogs)); }
     function sortedRecords() { return [...userRecordLogs].sort((a, b) => a.ts - b.ts); }
 
-    function renderHistory() {
-        if (!historyList) return;
-        if (!historyData.length) {
-            historyList.innerHTML = '<div class="empty-note">目前尚無歷史查詢紀錄</div>';
-            return;
-        }
-        historyList.innerHTML = historyData.slice(0, 20).map(item => `
-            <div class="history-item">
-                <div>
-                    <div class="history-title">${escapeHtml(item.desc)}</div>
-                    <div class="history-meta">科別：${escapeHtml(item.dept)}｜${escapeHtml(item.ts ? formatFriendlyTime(new Date(item.ts), true) : item.time)}</div>
+    // ===== 諮詢紀錄（Consultation Cases）：一次生病 = 一筆諮詢，保存完整對話 =====
+    const CONSULT_STORE = 'medical_consultations';
+    let consultations = loadArray(CONSULT_STORE);
+    // 舊版只有一行摘要的歷史紀錄，轉成沒有對話內容的諮詢紀錄
+    if (!consultations.length && historyData.length) {
+        consultations = historyData.map((h, i) => ({
+            id: `legacy${h.ts || Date.now()}${i}`, title: h.desc || '歷史查詢', createdAt: h.ts || Date.now(), updatedAt: h.ts || Date.now(),
+            status: 'closed', department: h.dept || '', deptKey: null, vitals: null, symptoms: [], messages: [], legacy: true
+        }));
+    }
+    let currentCaseId = null;
+    try { currentCaseId = localStorage.getItem('medical_current_case') || null; } catch { currentCaseId = null; }
+
+    function saveConsultations() {
+        try { localStorage.setItem(CONSULT_STORE, JSON.stringify(consultations.slice(0, 100))); } catch { /* ignore */ }
+        try {
+            if (currentCaseId) localStorage.setItem('medical_current_case', currentCaseId);
+            else localStorage.removeItem('medical_current_case');
+        } catch { /* ignore */ }
+    }
+    function getCurrentCase() { return consultations.find(c => c.id === currentCaseId) || null; }
+
+    function consultTitle(text, selected) {
+        const parts = [...selected];
+        if (!parts.length && text) parts.push(text.replace(/\s+/g, ' ').slice(0, 16));
+        return parts.slice(0, 3).join('、') || '症狀諮詢';
+    }
+    function currentVitals() {
+        const bp = { sys: Number($('bp-sys')?.value) || null, dia: Number($('bp-dia')?.value) || null };
+        return {
+            age: $('age')?.value || '', gender: genderSelect?.value || '',
+            temp: tempInput?.value || '', severity: severityInput?.value || '',
+            systolic: bp && bp.sys ? bp.sys : null, diastolic: bp && bp.dia ? bp.dia : null
+        };
+    }
+
+    function consultItemHtml(c, compact = false) {
+        const count = Array.isArray(c.messages) ? c.messages.filter(m => !m.welcome).length : 0;
+        const closed = c.status === 'closed';
+        return `<div class="history-item consult-item${c.id === currentCaseId ? ' current' : ''}" data-case="${escapeHtml(c.id)}">
+                <div class="consult-item-main">
+                    <div class="history-title">${escapeHtml(c.title || '症狀諮詢')} <span class="consult-status ${closed ? 'closed' : 'active'}">${closed ? '已結束' : '進行中'}</span>${c.id === currentCaseId ? ' <span class="consult-status current">目前諮詢</span>' : ''}</div>
+                    <div class="history-meta">${escapeHtml(formatFriendlyTime(new Date(c.updatedAt || c.createdAt), true))}｜科別：${escapeHtml(c.department || '尚未分析')}｜${count} 則對話</div>
                 </div>
-            </div>`).join('');
+                <div class="consult-item-actions">
+                    <button type="button" class="consult-btn consult-resume" data-resume="${escapeHtml(c.id)}">💬 繼續追問</button>
+                    <button type="button" class="icon-btn danger" data-del-case="${escapeHtml(c.id)}" aria-label="刪除這筆諮詢" title="刪除">🗑️</button>
+                </div>
+            </div>`;
     }
-    function addHistoryRecord(desc, dept) {
-        const now = new Date();
-        historyData.unshift({ desc, dept, ts: now.getTime(), time: formatFriendlyTime(now, true) });
-        historyData = historyData.slice(0, 100);
-        localStorage.setItem('medical_history_data', JSON.stringify(historyData));
+
+    function renderHistory() {
+        const sorted = [...consultations].sort((a, b) => (b.updatedAt || 0) - (a.updatedAt || 0));
+        const empty = '<div class="empty-note">目前尚無諮詢紀錄。完成一次 AI 分析後會自動存檔，之後可以從這裡「繼續追問」。</div>';
+        if (historyList) historyList.innerHTML = sorted.length ? sorted.slice(0, 50).map(c => consultItemHtml(c)).join('') : empty;
+        const modalList = $('consult-history-list');
+        if (modalList) modalList.innerHTML = sorted.length ? sorted.slice(0, 50).map(c => consultItemHtml(c, true)).join('') : empty;
+    }
+
+    function deleteConsultation(id) {
+        const idx = consultations.findIndex(c => c.id === id);
+        if (idx < 0) return;
+        const wasCurrent = id === currentCaseId;
+        consultations.splice(idx, 1);
+        if (wasCurrent) { currentCaseId = null; startNewConsultation(false); }
+        saveConsultations();
         renderHistory();
+        showToast('已刪除這筆諮詢紀錄。', 'info');
     }
+
+    [historyList, $('consult-history-list')].forEach(list => list?.addEventListener('click', e => {
+        const resume = e.target.closest('[data-resume]');
+        const del = e.target.closest('[data-del-case]');
+        if (resume) resumeConsultation(resume.dataset.resume);
+        else if (del) deleteConsultation(del.dataset.delCase);
+    }));
+
     $('clear-history-btn')?.addEventListener('click', () => {
-        if (!historyData.length) return showToast('目前沒有歷史查詢紀錄可清空。', 'info');
+        if (!consultations.length) return showToast('目前沒有諮詢紀錄可清空。', 'info');
+        consultations = [];
         historyData = [];
         localStorage.removeItem('medical_history_data');
+        currentCaseId = null;
+        saveConsultations();
+        startNewConsultation(false);
         renderHistory();
-        showToast('已清空歷史查詢紀錄。', 'info');
+        showToast('已清空諮詢紀錄。', 'info');
     });
+
+    // ===== 個人過敏與用藥安全檔案 =====
+    const ALLERGY_STORE = 'medical_allergy_profile';
+    const DRUG_ALLERGY_PRESETS = ['盤尼西林／抗生素', '止痛退燒藥 (NSAIDs)', '阿斯匹靈', '磺胺類藥物', '顯影劑'];
+    const OTHER_ALLERGY_PRESETS = ['海鮮／甲殼類', '花生／堅果', '牛奶／蛋類', '塵蟎', '花粉', '寵物毛屑'];
+    let allergyProfile = (() => {
+        try {
+            const p = JSON.parse(localStorage.getItem(ALLERGY_STORE) || '{}') || {};
+            return { drugs: Array.isArray(p.drugs) ? p.drugs : [], others: Array.isArray(p.others) ? p.others : [], note: typeof p.note === 'string' ? p.note : '', none: !!p.none };
+        } catch { return { drugs: [], others: [], note: '', none: false }; }
+    })();
+    function saveAllergyProfile() { try { localStorage.setItem(ALLERGY_STORE, JSON.stringify(allergyProfile)); } catch { /* ignore */ } }
+    function allergyCount() { return allergyProfile.none ? 0 : allergyProfile.drugs.length + allergyProfile.others.length; }
+    function allergySummaryText() {
+        if (allergyProfile.none) return '無已知過敏' + (allergyProfile.note ? `；備註：${allergyProfile.note}` : '');
+        const parts = [];
+        if (allergyProfile.drugs.length) parts.push(`藥物過敏：${allergyProfile.drugs.join('、')}`);
+        if (allergyProfile.others.length) parts.push(`食物／環境過敏原：${allergyProfile.others.join('、')}`);
+        if (allergyProfile.note) parts.push(`備註／慢性病史：${allergyProfile.note}`);
+        return parts.join('；');
+    }
+    function hasAllergyInfo() { return !!(allergySummaryText()); }
+
+    function renderAllergyEditors() {
+        document.querySelectorAll('.allergy-group').forEach(group => {
+            const key = group.dataset.group;
+            const presets = key === 'drugs' ? DRUG_ALLERGY_PRESETS : OTHER_ALLERGY_PRESETS;
+            const chosen = allergyProfile[key];
+            const all = [...presets, ...chosen.filter(x => !presets.includes(x))];
+            const chips = group.querySelector('.allergy-chips');
+            if (chips) chips.innerHTML = all.map(name => {
+                const on = chosen.includes(name);
+                const custom = !presets.includes(name);
+                return `<button type="button" class="allergy-chip${on ? ' active' : ''}" data-allergy="${escapeHtml(name)}" aria-pressed="${on}">${on ? '✓ ' : ''}${escapeHtml(name)}${custom ? ' <span class="allergy-remove" aria-hidden="true">×</span>' : ''}</button>`;
+            }).join('');
+        });
+        document.querySelectorAll('.allergy-grid, .allergy-card').forEach(el => el.classList.toggle('is-none', allergyProfile.none));
+        document.querySelectorAll('#allergy-none, [data-allergy-none]').forEach(cb => { cb.checked = allergyProfile.none; });
+        document.querySelectorAll('#allergy-note, [data-allergy-note]').forEach(inp => { if (inp.value !== allergyProfile.note) inp.value = allergyProfile.note; });
+        const n = allergyCount();
+        const badge = $('allergy-mini-badge');
+        if (badge) { badge.textContent = `🛡️ ${n}`; badge.classList.toggle('hidden', !n); badge.title = `過敏檔案（已設 ${n} 項）`; }
+        const strip = $('allergy-strip');
+        if (strip) {
+            const summary = allergySummaryText();
+            strip.classList.toggle('hidden', !summary);
+            const t = $('allergy-strip-text');
+            if (t) t.textContent = summary ? `🛡️ 已自動帶入過敏紀錄：${summary.replace(/藥物過敏：|食物／環境過敏原：/g, '')}` : '';
+        }
+        updateEducation(lastEducationResult || triage(''));
+    }
+
+    function toggleAllergy(group, name) {
+        const arr = allergyProfile[group];
+        const i = arr.indexOf(name);
+        if (i >= 0) arr.splice(i, 1); else arr.push(name);
+        if (arr.length) allergyProfile.none = false;
+        saveAllergyProfile();
+        renderAllergyEditors();
+    }
+    function addCustomAllergy(groupEl) {
+        const input = groupEl.querySelector('.allergy-custom input');
+        const val = (input?.value || '').trim();
+        if (!val) return;
+        const key = groupEl.dataset.group;
+        if (!allergyProfile[key].includes(val)) allergyProfile[key].push(val);
+        allergyProfile.none = false;
+        if (input) input.value = '';
+        saveAllergyProfile();
+        renderAllergyEditors();
+        showToast(`已加入：${val}`);
+    }
+    document.querySelectorAll('.allergy-group').forEach(group => {
+        group.addEventListener('click', e => {
+            const chip = e.target.closest('[data-allergy]');
+            if (chip) { toggleAllergy(group.dataset.group, chip.dataset.allergy); return; }
+            if (e.target.closest('.allergy-custom button')) addCustomAllergy(group);
+        });
+        group.querySelector('.allergy-custom input')?.addEventListener('keydown', e => {
+            if (e.key === 'Enter') { e.preventDefault(); addCustomAllergy(group); }
+        });
+    });
+    document.addEventListener('change', e => {
+        if (e.target.matches('#allergy-none, [data-allergy-none]')) {
+            allergyProfile.none = e.target.checked;
+            if (allergyProfile.none) { allergyProfile.drugs = []; allergyProfile.others = []; }
+            saveAllergyProfile();
+            renderAllergyEditors();
+            showToast(allergyProfile.none ? '已標記為「無已知過敏」。' : '已取消「無已知過敏」。', 'info');
+        }
+    });
+    document.addEventListener('input', e => {
+        if (e.target.matches('#allergy-note, [data-allergy-note]')) {
+            allergyProfile.note = e.target.value.slice(0, 80);
+            saveAllergyProfile();
+            document.querySelectorAll('#allergy-note, [data-allergy-note]').forEach(inp => { if (inp !== e.target) inp.value = allergyProfile.note; });
+            renderAllergyEditors();
+        }
+    });
+
+    // 過敏檔案彈窗：把卡片內容搬進彈窗 / 搬回原位，確保只有一份編輯介面
+    const allergyModal = $('allergy-modal');
+    const allergyCard = $('allergy-card');
+    let allergyCardAnchor = null;
+    function openAllergyModal() {
+        if (!allergyModal || !allergyCard) return;
+        if (!allergyCardAnchor) {
+            allergyCardAnchor = document.createElement('div');
+            allergyCardAnchor.hidden = true;
+            allergyCard.parentNode.insertBefore(allergyCardAnchor, allergyCard);
+        }
+        $('allergy-modal-body')?.appendChild(allergyCard);
+        allergyCard.classList.add('in-modal');
+        allergyModal.classList.remove('hidden');
+    }
+    function closeAllergyModal() {
+        if (!allergyModal || allergyModal.classList.contains('hidden')) return;
+        allergyModal.classList.add('hidden');
+        if (allergyCardAnchor && allergyCard) {
+            allergyCardAnchor.parentNode.insertBefore(allergyCard, allergyCardAnchor.nextSibling);
+            allergyCard.classList.remove('in-modal');
+        }
+    }
+    $('allergy-quick-btn')?.addEventListener('click', openAllergyModal);
+    document.addEventListener('click', e => { if (e.target.closest('[data-open-allergy]')) openAllergyModal(); });
+    $('allergy-modal-close')?.addEventListener('click', closeAllergyModal);
+    allergyModal?.addEventListener('click', e => { if (e.target === allergyModal) closeAllergyModal(); });
+
+    // 歷史諮詢快速清單
+    const consultHistoryModal = $('consult-history-modal');
+    function openConsultHistory() { renderHistory(); consultHistoryModal?.classList.remove('hidden'); }
+    function closeConsultHistory() { consultHistoryModal?.classList.add('hidden'); }
+    $('history-consult-btn')?.addEventListener('click', openConsultHistory);
+    $('consult-history-close')?.addEventListener('click', closeConsultHistory);
+    consultHistoryModal?.addEventListener('click', e => { if (e.target === consultHistoryModal) closeConsultHistory(); });
+
     renderHistory();
 
     // 圖表：一張雙軸組合圖（長條＝不舒服程度，折線＝體溫），並標示 37.5°C / 38°C 參考線
@@ -688,13 +885,13 @@ document.addEventListener('DOMContentLoaded', () => {
             const d = new Date(r.ts);
             return [`${d.getFullYear()}/${pad(d.getMonth() + 1)}/${pad(d.getDate())} ${pad(d.getHours())}:${pad(d.getMinutes())}`, r.temp.toFixed(1), hasBp(r) ? r.systolic : '', hasBp(r) ? r.diastolic : '', r.severity, classifyTemp(r.temp).label.replace(/[（）]/g, '')].join(',');
         })).join('\r\n');
-        download(`健康紀錄_${stamp()}.csv`, csv, 'text/csv;charset=utf-8');
+        download(`健康紀錄_${stamp()}.csv`, `個人過敏與用藥檔案,"${allergySummaryText().replace(/"/g, '""') || '未填寫'}"\r\n${csv}`, 'text/csv;charset=utf-8');
         showToast(`已匯出 ${rows.length} 筆紀錄（CSV）。`);
     });
     $('export-json-btn')?.addEventListener('click', () => {
         const rows = sortedRecords();
         if (!rows.length) return showToast('目前沒有紀錄可匯出。', 'info');
-        download(`健康紀錄_${stamp()}.json`, JSON.stringify(rows.map(r => ({ measuredAt: toLocalInputValue(new Date(r.ts)), temp: r.temp, systolic: hasBp(r) ? r.systolic : null, diastolic: hasBp(r) ? r.diastolic : null, severity: r.severity })), null, 2), 'application/json');
+        download(`健康紀錄_${stamp()}.json`, JSON.stringify({ allergyProfile: { summary: allergySummaryText() || '未填寫', ...allergyProfile }, records: rows.map(r => ({ measuredAt: toLocalInputValue(new Date(r.ts)), temp: r.temp, systolic: hasBp(r) ? r.systolic : null, diastolic: hasBp(r) ? r.diastolic : null, severity: r.severity })) }, null, 2), 'application/json');
         showToast(`已匯出 ${rows.length} 筆紀錄（JSON）。`);
     });
 
@@ -795,7 +992,9 @@ document.addEventListener('DOMContentLoaded', () => {
         ul.closest('.tip-card')?.classList.toggle('tip-emergency', result.emergency);
     }
 
+    let lastEducationResult = null;
     function updateEducation(result) {
+        lastEducationResult = result;
         if ($('preset-dept')) $('preset-dept').textContent = result.dept;
         if ($('preset-level')) $('preset-level').textContent = result.emergency ? '⚠️ 建議立即至【急診室】或撥打 119' : '建議先至【基層診所】評估';
         const tempText = Number.isFinite(result.temp) ? `${result.temp}°C` : '未提供';
@@ -804,11 +1003,12 @@ document.addEventListener('DOMContentLoaded', () => {
                 <li>✓ 攜帶健保卡與身分證件</li>
                 <li>✓ 記錄體溫變化（目前 ${escapeHtml(tempText)}）</li>
                 <li>✓ 整理目前服用的藥物清單</li>
+                ${hasAllergyInfo() ? `<li>✓ 主動告知醫師過敏紀錄：${escapeHtml(allergySummaryText())}</li>` : ''}
             `;
         }
         if ($('preset-script')) {
             const what = result.selected.join('、') || '身體不適';
-            $('preset-script').textContent = `「醫師您好，我目前有${what}，體溫約 ${tempText}，想請醫師協助評估。」`;
+            $('preset-script').textContent = `「醫師您好，我目前有${what}，體溫約 ${tempText}，想請醫師協助評估。${hasAllergyInfo() ? `${allergyProfile.none ? '我' : '另外，我的過敏與病史：'}${allergySummaryText()}。` : ''}」`;
         }
     }
 
@@ -859,9 +1059,11 @@ document.addEventListener('DOMContentLoaded', () => {
             </div>`;
         chatMessages.appendChild(row);
         chatMessages.scrollTop = chatMessages.scrollHeight;
+        if (recordingCase && !row.classList.contains('loading-msg') && title !== '智慧醫療小幫手（已連線）') recordCaseMessage('ai', text, title);
         return row;
     }
 
+    let recordingCase = false;
     function appendUserMessage(text) {
         if (!chatMessages) return;
         const row = document.createElement('div');
@@ -869,22 +1071,30 @@ document.addEventListener('DOMContentLoaded', () => {
         row.textContent = text;
         chatMessages.appendChild(row);
         chatMessages.scrollTop = chatMessages.scrollHeight;
+        if (recordingCase) recordCaseMessage('user', text);
     }
 
     $('clear-chat-btn')?.addEventListener('click', () => {
         if (!chatMessages) return;
-        chatMessages.innerHTML = '';
-        appendAiMessage('智慧醫療小幫手（已連線）', '您好！對話已清除。請用平常說話的方式告訴我您目前最不舒服的地方。');
+        startNewConsultation(false);
+        showToast('已清除對話並開始新的諮詢（先前的諮詢仍保留在歷史諮詢中）。', 'info');
     });
+
+    function allergyNoteLine() {
+        if (!hasAllergyInfo()) return '';
+        const drug = allergyProfile.drugs.length ? `您紀錄的藥物過敏（${allergyProfile.drugs.join('、')}）相關藥物請勿自行服用，領藥時請主動告知藥師。` : '';
+        const other = allergyProfile.others.length ? `若症狀包含打噴嚏、流鼻水、起疹或搔癢，也可能與過敏原（${allergyProfile.others.join('、')}）有關。` : '';
+        return `\n🛡️ 已參考您的過敏檔案：${allergySummaryText()}。${drug}${other}`;
+    }
 
     function fallbackReply(text, result) {
         const temp = Number.isFinite(result.temp) ? `${result.temp}°C` : '未提供';
         const what = text || result.selected.join('、') || '身體不適';
-        return `【建議就診科別】：${result.dept}\n【建議醫療層級】：${result.emergency ? '請立即前往急診或撥打 119' : '建議先至基層診所評估'}\n【看診前準備 CheckList】：\n• 攜帶健保卡與身分證\n• 記錄體溫變化（目前 ${temp}）\n【看診溝通小抄】：\n「醫師您好，我目前有${what}，體溫約 ${temp}，想請醫師協助評估。」\n※ 本回覆僅供衛教參考，不能取代醫師診斷。`;
+        return `【建議就診科別】：${result.dept}\n【建議醫療層級】：${result.emergency ? '請立即前往急診或撥打 119' : '建議先至基層診所評估'}\n【看診前準備 CheckList】：\n• 攜帶健保卡與身分證\n• 記錄體溫變化（目前 ${temp}）${hasAllergyInfo() ? `\n• 告知醫師過敏紀錄：${allergySummaryText()}` : ''}\n【看診溝通小抄】：\n「醫師您好，我目前有${what}，體溫約 ${temp}，想請醫師協助評估。」${allergyNoteLine()}\n※ 本回覆僅供衛教參考，不能取代醫師診斷。`;
     }
 
     function buildPrompt(text, selected) {
-        return `病人資料：${$('age')?.value || '未提供'}歲、${genderSelect?.value || '未提供'}、體溫 ${tempInput?.value || '未提供'}°C、嚴重度 ${severityInput?.value || '未提供'}/10、勾選症狀：${selected.join('、') || '無'}。\n病人描述：${text}`;
+        return `病人資料：${$('age')?.value || '未提供'}歲、${genderSelect?.value || '未提供'}、體溫 ${tempInput?.value || '未提供'}°C、嚴重度 ${severityInput?.value || '未提供'}/10、勾選症狀：${selected.join('、') || '無'}。\n病人過敏與病史檔案：${allergySummaryText() || '未填寫'}\n病人描述：${text}`;
     }
 
     function describeApiError(status, message) {
@@ -932,21 +1142,40 @@ document.addEventListener('DOMContentLoaded', () => {
         return data;
     }
 
-    async function fetchGemini(text, selected) {
+    // 將已保存的對話轉成 Gemini 多輪格式（合併連續同角色，確保以 user 開頭、交替出現）
+    function buildContents(messages, finalPrompt) {
+        const turns = [];
+        (messages || []).filter(m => !m.welcome).forEach(m => {
+            const role = m.role === 'user' ? 'user' : 'model';
+            if (turns.length && turns[turns.length - 1].role === role) turns[turns.length - 1].parts[0].text += `\n${m.text}`;
+            else turns.push({ role, parts: [{ text: String(m.text || '') }] });
+        });
+        while (turns.length && turns[0].role !== 'user') turns.shift();
+        if (turns.length && turns[turns.length - 1].role === 'user') turns[turns.length - 1].parts[0].text += `\n${finalPrompt}`;
+        else turns.push({ role: 'user', parts: [{ text: finalPrompt }] });
+        return turns;
+    }
+
+    async function fetchGemini(text, selected, priorMessages = null) {
+        const followUp = Array.isArray(priorMessages) && priorMessages.filter(m => !m.welcome).length > 0;
         const systemInstruction = '你是親切、易懂的台灣醫療衛教與分診助手。請用正體中文回答，嚴禁使用星號（如 **），並依【建議就診科別】、【建議醫療層級】、【看診前準備 CheckList】、【看診溝通小抄】四段輸出。不得宣稱完成診斷。';
+        const allergyRule = ' 若病人提供過敏或病史檔案：1) 明確避免建議病人過敏的藥物類別（例如對止痛退燒藥 NSAIDs 或阿斯匹靈過敏者，不要建議該類藥物，改提醒依醫師指示選擇其他退燒止痛方式）；2) 評估症狀時一併考慮過敏相關可能（例如打噴嚏、流鼻水、起疹、搔癢可能與過敏原有關）；3) 提醒病人看診或領藥時主動告知醫師與藥師這些過敏紀錄。';
+        const followUpRule = ' 這是同一筆諮詢的延續追問：請根據前面的完整對話記得這次生病的經過，直接回答病人的追問，不需要每次都重複完整四段格式，但仍用正體中文、親切易懂，必要時指出何時應就醫。';
+        const allergyText = allergySummaryText();
+        const fullSystem = systemInstruction + (allergyText ? ` 病人過敏與病史檔案：${allergyText}。${allergyRule}` : '') + (followUp ? followUpRule : '');
         const prompt = buildPrompt(text, selected);
         const profile = { age: $('age')?.value || '', gender: genderSelect?.value || '', temp: tempInput?.value || '', severity: severityInput?.value || '', symptoms: selected };
 
         if (backendUrl) {
-            const data = await postJson(backendUrl, { message: prompt, text, profile, systemInstruction });
+            const data = await postJson(backendUrl, { message: prompt, text, profile, systemInstruction: fullSystem, history: followUp ? priorMessages.filter(m => !m.welcome).map(m => ({ role: m.role, text: m.text })) : [], allergies: allergyProfile, followUp });
             const answer = extractGeminiText(data);
             if (!answer) throw Object.assign(new Error('後端未回傳內容'), { hint: '後端有回應，但找不到 reply 欄位或 Gemini 回答內容。' });
             return answer;
         }
 
         const payload = {
-            systemInstruction: { parts: [{ text: systemInstruction }] },
-            contents: [{ role: 'user', parts: [{ text: prompt }] }],
+            systemInstruction: { parts: [{ text: fullSystem }] },
+            contents: followUp ? buildContents(priorMessages, prompt) : [{ role: 'user', parts: [{ text: prompt }] }],
             generationConfig: { temperature: 0.3, maxOutputTokens: 2048 }
         };
         const models = [getSelectedModel(), GEMINI_MODEL, ...GEMINI_MODEL_FALLBACKS].filter((m, i, arr) => m && arr.indexOf(m) === i);
@@ -971,9 +1200,179 @@ document.addEventListener('DOMContentLoaded', () => {
         throw lastErr;
     }
 
+
+    // ===== 諮詢流程：建立 / 存檔 / 結束 / 新諮詢 / 繼續追問 =====
+    const WELCOME_TEXT = '您好！我是您的健康小助手。請先在左側填寫體溫、點選不舒服的地方，再用平常說話的方式告訴我症狀與持續時間。';
+
+    function recordCaseMessage(role, text, title) {
+        const c = getCurrentCase();
+        if (!c) return;
+        c.messages.push({ role, text: String(text ?? ''), title: title || undefined, time: Date.now() });
+        c.updatedAt = Date.now();
+    }
+
+    function ensureCurrentCase(text, selected) {
+        let c = getCurrentCase();
+        if (c) return c;
+        const now = Date.now();
+        c = { id: `c${now}${Math.random().toString(36).slice(2, 6)}`, title: consultTitle(text, selected), createdAt: now, updatedAt: now,
+              status: 'active', department: '', deptKey: null, vitals: currentVitals(), symptoms: [...selected], messages: [] };
+        consultations.unshift(c);
+        consultations = consultations.slice(0, 100);
+        currentCaseId = c.id;
+        return c;
+    }
+
+    function finishCaseTurn(result, selected, text, isFollowUp) {
+        const c = getCurrentCase();
+        if (!c) return;
+        if (!isFollowUp || !c.department) { c.department = result.dept; c.deptKey = result.deptKey; }
+        if (!isFollowUp) {
+            c.vitals = currentVitals();
+            c.symptoms = [...selected];
+            if (!c.title || c.title === '症狀諮詢') c.title = consultTitle(text, selected);
+        }
+        c.status = 'active';
+        c.updatedAt = Date.now();
+        saveConsultations();
+        renderHistory();
+        updateConsultUI();
+        if (!isFollowUp) showToast('本次分析已自動存入「歷史諮詢」。分析完成後可按「✓ 結束本次諮詢」；想追問可直接繼續輸入。', 'info', 4500);
+    }
+
+    function setComposerLocked(locked) {
+        if (chatInput) {
+            chatInput.disabled = locked;
+            chatInput.placeholder = locked ? '本次諮詢已結束。請開始新諮詢，或從「歷史諮詢」繼續追問。' : '前天晚上開始發燒到 38.2 度，有咳嗽和流鼻水，頭有點脹痛，感覺很累...';
+        }
+        if (sendBtn && !analyzing) {
+            sendBtn.disabled = locked;
+            sendBtn.classList.toggle('is-locked', locked);
+        }
+    }
+
+    function updateConsultUI() {
+        const c = getCurrentCase();
+        const closed = !!c && c.status === 'closed';
+        const hasAiReply = !!c && c.messages.some(m => m.role === 'ai');
+        const contextHasEnd = !!(c && c.resumed && !closed);
+        $('end-consult-btn')?.classList.toggle('hidden', !(c && !closed && hasAiReply) || contextHasEnd);
+        $('consult-ended-banner')?.classList.toggle('hidden', !closed);
+        const bar = $('consult-context-bar');
+        if (bar) {
+            if (c && c.resumed && !closed) {
+                bar.innerHTML = `<span>正在延續諮詢：<strong>${escapeHtml(c.title)}</strong>（${escapeHtml(formatFriendlyTime(new Date(c.createdAt), true))}）</span><button type="button" class="consult-btn consult-end" data-end-consult>✓ 結束本次諮詢</button>`;
+                bar.classList.remove('hidden');
+            } else if (c && !closed && c.messages.length) {
+                bar.innerHTML = `<span>目前諮詢：<strong>${escapeHtml(c.title)}</strong>（進行中，內容會自動存檔）</span>`;
+                bar.classList.remove('hidden');
+            } else {
+                bar.classList.add('hidden');
+            }
+        }
+        setComposerLocked(closed);
+    }
+
+    function endConsultation() {
+        const c = getCurrentCase();
+        if (!c) return;
+        c.status = 'closed';
+        c.updatedAt = Date.now();
+        c.resumed = false;
+        saveConsultations();
+        renderHistory();
+        updateConsultUI();
+        showToast('本次諮詢已結束並存檔至歷史紀錄。');
+    }
+
+    function showWelcome() {
+        if (!chatMessages) return;
+        chatMessages.innerHTML = '';
+        appendAiMessage('智慧醫療小幫手（已連線）', WELCOME_TEXT);
+    }
+
+    function startNewConsultation(notify = true) {
+        const prev = getCurrentCase();
+        if (prev && prev.status === 'active' && prev.messages.some(m => m.role === 'ai')) {
+            prev.status = 'closed'; // 開始新諮詢時，上一筆進行中的諮詢自動存檔為已結束
+        }
+        currentCaseId = null;
+        saveConsultations();
+        showWelcome();
+        updateConsultUI();
+        renderHistory();
+        if (notify) showToast('已開始新的諮詢。請在左側填寫這次的症狀。', 'info');
+    }
+
+    function renderCaseMessages(c) {
+        if (!chatMessages) return;
+        chatMessages.innerHTML = '';
+        if (!c.messages.length) appendAiMessage('智慧醫療小幫手（已連線）', '這筆舊紀錄沒有保存對話內容，您可以直接輸入想追問的問題。');
+        c.messages.forEach(m => {
+            if (m.role === 'user') appendUserMessage(m.text);
+            else appendAiMessage(m.title || '智慧醫療小幫手（分析結果）', m.text);
+        });
+        chatMessages.scrollTop = chatMessages.scrollHeight;
+    }
+
+    function resumeConsultation(id) {
+        const c = consultations.find(x => x.id === id);
+        if (!c) return;
+        const prev = getCurrentCase();
+        if (prev && prev.id !== id && prev.status === 'active' && prev.messages.some(m => m.role === 'ai')) prev.status = 'closed';
+        currentCaseId = c.id;
+        c.status = 'active';
+        c.resumed = true;
+        renderCaseMessages(c);
+        // 還原症狀與就醫建議卡
+        document.querySelectorAll('#symptom-tags .chip-btn').forEach(tag => tag.classList.remove('active')); document.querySelectorAll('#symptom-tags .chip-btn').forEach(tag => tag.setAttribute('aria-pressed', 'false'));
+        (c.symptoms || []).forEach(name => {
+            document.querySelectorAll('#symptom-tags .chip-btn').forEach(tag => { if (tag.dataset.symptom === name) { tag.classList.add('active'); tag.setAttribute('aria-pressed', 'true'); } });
+        });
+        if (c.vitals) {
+            if (c.vitals.temp && tempInput) tempInput.value = c.vitals.temp;
+            if (c.vitals.severity && severityInput) severityInput.value = c.vitals.severity;
+        }
+        const firstUser = c.messages.find(m => m.role === 'user');
+        const result = triage(`${(c.symptoms || []).join(' ')} ${firstUser ? firstUser.text : c.title}`);
+        if (c.department) { result.dept = c.department; if (c.deptKey) result.deptKey = c.deptKey; }
+        currentDept = result.dept;
+        updateTipCard(result, (c.symptoms || []).join('、') || c.title);
+        updateEducation(result);
+        renderClinics(result);
+        saveConsultations();
+        renderHistory();
+        updateConsultUI();
+        closeConsultHistory();
+        switchTab('symptom-tab');
+        showToast(`已載回諮詢「${c.title}」的完整對話，可以直接繼續追問。`);
+        chatInput?.focus();
+    }
+
+    function demoFollowUp(text, result, prior) {
+        const c = getCurrentCase();
+        const userTurns = (prior || []).filter(m => m.role === 'user').map(m => m.text).join(' ');
+        const dept = c?.department || result.dept;
+        return `【延續諮詢】${c ? c.title : '本次諮詢'}
+我記得這次諮詢您先前描述的狀況：${userTurns.slice(0, 80) || '（先前症狀）'}。
+針對您的追問「${text.slice(0, 60)}」：建議持續觀察症狀變化並記錄體溫；若症狀加重、持續高燒或出現呼吸困難等警訊，請儘快就醫（先前建議科別：${dept}）。若有服用藥物的疑問，請詢問醫師或藥師。${allergyNoteLine()}
+※ 本回覆僅供衛教參考，不能取代醫師診斷。`;
+    }
+
+    $('end-consult-btn')?.addEventListener('click', endConsultation);
+    document.addEventListener('click', e => {
+        if (e.target.closest('[data-end-consult]')) endConsultation();
+        if (e.target.closest('[data-new-consult]')) startNewConsultation();
+    });
+
     let analyzing = false;
     async function handleAnalyze() {
         if (analyzing || sendBtn?.disabled) return;
+        const existing = getCurrentCase();
+        if (existing && existing.status === 'closed') {
+            showToast('本次諮詢已結束。請點「＋ 開始新諮詢」，或從「歷史諮詢」繼續追問。', 'info');
+            return;
+        }
         const selected = getSelectedSymptoms();
         const raw = (chatInput?.value.trim() || '').slice(0, 500);
         if (!raw && !selected.length) {
@@ -984,7 +1383,12 @@ document.addEventListener('DOMContentLoaded', () => {
         const text = raw || `已勾選症狀：${selected.join('、')}`;
         const result = triage(raw);
 
+        const prior = existing ? existing.messages.slice() : null;
+        const isFollowUp = !!(prior && prior.filter(m => !m.welcome).length);
+        ensureCurrentCase(text, selected);
+        recordingCase = true;
         appendUserMessage(text);
+        recordingCase = false;
         if (chatInput) chatInput.value = '';
         updateCharCount();
         if (result.emergency) openEmergency(sendBtn);
@@ -1000,17 +1404,19 @@ document.addEventListener('DOMContentLoaded', () => {
         }
         try {
             let reply;
-            if (getActiveApiKey() || backendUrl) reply = await fetchGemini(text, selected);
+            if (getActiveApiKey() || backendUrl) reply = await fetchGemini(text, selected, isFollowUp ? prior : null);
             else {
                 await new Promise(r => setTimeout(r, 700)); // 示範模式也呈現分析中的狀態
-                reply = `${fallbackReply(raw, result)}\n💡 目前是示範模式。點右上角「🔑 設定 API Key」輸入 Gemini API Key，即可取得 Gemini 的即時回覆。`;
+                reply = `${isFollowUp ? demoFollowUp(raw, result, prior) : fallbackReply(raw, result)}\n💡 目前是示範模式。點右上角「🔑 設定 API Key」輸入 Gemini API Key，即可取得 Gemini 的即時回覆。`;
             }
             loading?.remove();
-            appendAiMessage('智慧醫療小幫手（分析結果）', reply);
+            recordingCase = true;
+            appendAiMessage(isFollowUp ? '智慧醫療小幫手（追問回覆）' : '智慧醫療小幫手（分析結果）', reply);
+            recordingCase = false;
             currentDept = result.dept;
             updateTipCard(result, selected.join('、') || raw);
             updateEducation(result);
-            addHistoryRecord(text.slice(0, 24), result.dept);
+            finishCaseTurn(result, selected, text, isFollowUp);
             renderClinics(result);
         } catch (err) {
             loading?.remove();
@@ -1020,6 +1426,7 @@ document.addEventListener('DOMContentLoaded', () => {
             showToast(`AI 連線失敗：${hint}`, 'error', 6000);
             setApiBadge(backendUrl ? '後端 AI 連線失敗' : 'Gemini 連線失敗', 'disconnected');
         } finally {
+            recordingCase = false;
             analyzing = false;
             if (sendBtn) {
                 sendBtn.disabled = false;
@@ -1493,6 +1900,8 @@ document.addEventListener('DOMContentLoaded', () => {
     }));
     document.addEventListener('keydown', e => {
         if (e.key !== 'Escape') return;
+        if (allergyModal && !allergyModal.classList.contains('hidden')) return closeAllergyModal();
+        if (consultHistoryModal && !consultHistoryModal.classList.contains('hidden')) return closeConsultHistory();
         if (apiKeyModal && !apiKeyModal.classList.contains('hidden')) return closeApiKeyModal();
         if (editModal && !editModal.classList.contains('hidden')) return closeEditModal();
         if (emergencyModal && !emergencyModal.classList.contains('hidden')) return closeEmergency();
@@ -1506,6 +1915,15 @@ document.addEventListener('DOMContentLoaded', () => {
     initClinicFilters();
     refreshAdvice();
     updateDashboard();
+    // 重新整理後還原目前諮詢
+    (() => {
+        const c = getCurrentCase();
+        if (c && c.messages.length) renderCaseMessages(c);
+        else if (currentCaseId && !c) currentCaseId = null;
+        updateConsultUI();
+        renderHistory();
+        renderAllergyEditors();
+    })();
 });
 
 // 版面輔助：讓嚴重度滑桿已選取的區段顯示漸層色（不影響原有功能）
@@ -1520,4 +1938,5 @@ document.addEventListener('DOMContentLoaded', () => {
     };
     slider.addEventListener('input', paint);
     paint();
+
 })();
