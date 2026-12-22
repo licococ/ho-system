@@ -1,22 +1,4 @@
 'use strict';
-
-/* ============================================================================
- *  ★★★  Gemini API 設定區（請在這裡填寫）★★★
- * ----------------------------------------------------------------------------
- *  1) GEMINI_API_KEY：本機測試時，把你的 Gemini API Key 貼在下方引號中間。
- *     例：const GEMINI_API_KEY = 'AIza...';
- *     留空 = 示範模式（使用內建分診建議，不會呼叫 Gemini）。
- *
- *  2) BACKEND_API_URL：【建議上傳 GitHub 前改用這個】
- *     把 API Key 放在自己的後端（Python Flask / FastAPI 等），前端只呼叫後端網址，
- *     例：const BACKEND_API_URL = 'https://your-server.example.com/api/chat';
- *     後端需接受 POST JSON：{ message, profile: { age, gender, temp, severity, symptoms } }
- *     並回傳 JSON：{ reply: "..." }（或直接回傳 Gemini 原始格式）。
- *     ⚠ 注意：API Key 寫在前端會被任何人看到，公開網站請勿直接放 Key。
- *
- *  3) GEMINI_MODEL：預設使用 gemini-2.5-flash；若該模型回傳 404（找不到模型），
- *     會自動依序改試 GEMINI_MODEL_FALLBACKS 裡的模型。
- * ========================================================================== */
 const BACKEND_API_URL = '';            // ★ 後端代理網址（選填，建議正式上線使用）
 const GEMINI_API_KEY = 'AQ.Ab8RN6J18tMnw2T1lW-WxtCXgjKBG5RlL_-NZNRNUgQJOtY6PA';             // ★ 在這裡貼上你的 Gemini API Key（僅本機測試用）
 const GEMINI_MODEL = 'gemini-2.5-flash';
