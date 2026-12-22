@@ -4,7 +4,7 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>智慧就醫小幫手 — 症狀諮詢與就醫導航</title>
-    <link rel="stylesheet" href="style.css?v=8">
+    <link rel="stylesheet" href="style.css?v=9">
     <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
     <link rel="icon" href="data:image/svg+xml,<svg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 100 100%22><text y=%22.9em%22 font-size=%2290%22>🩺</text></svg>">
 </head>
@@ -22,7 +22,7 @@
 
             <div class="brand-right">
                 <button type="button" id="api-status-badge" class="status-badge disconnected api-key-pill" aria-haspopup="dialog" aria-controls="api-key-modal" title="設定 Gemini API Key">🔑 設定 API Key（目前示範模式）</button>
-                <span class="patient-name"><span class="patient-avatar" aria-hidden="true"><svg viewBox="0 0 24 24"><circle cx="12" cy="8.5" r="3.6"/><path d="M4.8 19.5c1.2-3.6 3.9-5.4 7.2-5.4s6 1.8 7.2 5.4"/></svg></span><span>您好</span></span>
+                <button type="button" class="patient-name" id="allergy-quick-btn" aria-haspopup="dialog" aria-controls="allergy-modal" title="查看／編輯個人過敏與用藥檔案"><span class="patient-avatar" aria-hidden="true"><svg viewBox="0 0 24 24"><circle cx="12" cy="8.5" r="3.6"/><path d="M4.8 19.5c1.2-3.6 3.9-5.4 7.2-5.4s6 1.8 7.2 5.4"/></svg></span><span>您好</span><span class="allergy-mini-badge hidden" id="allergy-mini-badge"></span></button>
             </div>
         </header>
 
@@ -155,7 +155,17 @@
                     <div class="right-col card">
                         <div class="right-head">
                             <h2 class="panel-heading">第二步：AI 醫療助手為您分析</h2>
-                            <button type="button" id="clear-chat-btn" class="text-btn">清除對話</button>
+                            <div class="right-head-actions">
+                                <button type="button" id="end-consult-btn" class="consult-btn consult-end hidden">✓ 結束本次諮詢</button>
+                                <button type="button" id="history-consult-btn" class="consult-btn" aria-haspopup="dialog">📜 歷史諮詢</button>
+                                <button type="button" id="clear-chat-btn" class="text-btn">清除對話</button>
+                            </div>
+                        </div>
+
+                        <div id="consult-context-bar" class="consult-context hidden" aria-live="polite"></div>
+                        <div id="allergy-strip" class="allergy-strip hidden">
+                            <span id="allergy-strip-text"></span>
+                            <button type="button" class="allergy-edit-link" data-open-allergy>編輯</button>
                         </div>
 
                         <div id="chat-messages" class="chat-feed">
@@ -166,6 +176,11 @@
                                     <p>您好！我是您的健康小助手。請先在左側填寫體溫、點選不舒服的地方，再用平常說話的方式告訴我症狀與持續時間。</p>
                                 </div>
                             </div>
+                        </div>
+
+                        <div id="consult-ended-banner" class="consult-ended hidden" role="status">
+                            <span>本次諮詢已結束並存檔至歷史紀錄。若要針對本次病症追問，可隨時從「歷史諮詢」繼續；或點右側開啟新諮詢。</span>
+                            <button type="button" class="consult-btn consult-new" data-new-consult>＋ 開始新諮詢</button>
                         </div>
 
                         <div class="composer-box">
@@ -210,6 +225,29 @@
                             <button type="button" id="export-json-btn" class="outline-btn small">⬇️ 匯出 JSON</button>
                         </div>
                     </div>
+                    <section class="allergy-card" id="allergy-card" aria-labelledby="allergy-card-title">
+                        <div class="allergy-card-head">
+                            <h3 id="allergy-card-title">🛡️ 個人過敏與用藥安全檔案</h3>
+                            <label class="allergy-none-toggle"><input type="checkbox" id="allergy-none"> 無已知過敏</label>
+                            <span class="allergy-saved-hint" id="allergy-saved-hint">會自動儲存，並在 AI 分析與看診小抄中帶入</span>
+                        </div>
+                        <div class="allergy-grid" id="allergy-grid">
+                            <div class="allergy-group" data-group="drugs">
+                                <div class="allergy-group-title">💊 藥物過敏</div>
+                                <div class="allergy-chips"></div>
+                                <div class="allergy-custom"><input type="text" maxlength="30" placeholder="＋ 新增其他藥物過敏" aria-label="新增其他藥物過敏"><button type="button" class="outline-btn small">新增</button></div>
+                            </div>
+                            <div class="allergy-group" data-group="others">
+                                <div class="allergy-group-title">🌿 食物／環境過敏原</div>
+                                <div class="allergy-chips"></div>
+                                <div class="allergy-custom"><input type="text" maxlength="30" placeholder="＋ 新增其他過敏原" aria-label="新增其他過敏原"><button type="button" class="outline-btn small">新增</button></div>
+                            </div>
+                        </div>
+                        <label class="allergy-note-row">備註／慢性病史
+                            <input type="text" id="allergy-note" maxlength="80" placeholder="例如：氣喘、蠶豆症、高血壓（選填）">
+                        </label>
+                    </section>
+
                     <div class="stats-grid">
                         <div class="stat-tile">
                             <span>最新體溫</span>
@@ -272,7 +310,7 @@
                 <div class="two-col-grid">
                     <div class="card equal-panel">
                         <div class="section-head">
-                            <h2>歷史查詢與分析紀錄</h2>
+                            <h2>歷史諮詢紀錄</h2>
                             <button type="button" id="clear-history-btn" class="text-btn">清空歷史</button>
                         </div>
                         <div id="history-list" class="history-list">
@@ -414,9 +452,30 @@
         </div>
     </div>
 
+
+    <!-- 個人過敏與用藥檔案彈窗（與「我的健康紀錄」同步） -->
+    <div id="allergy-modal" class="modal hidden" role="dialog" aria-modal="true" aria-labelledby="allergy-modal-title">
+        <div class="modal-box allergy-modal-box">
+            <h2 id="allergy-modal-title">🛡️ 個人過敏與用藥安全檔案</h2>
+            <p class="api-key-note">填寫一次即可，AI 分析、追問與看診小抄都會自動帶入。資料只存在您目前的瀏覽器。</p>
+            <div id="allergy-modal-body"></div>
+            <div class="modal-actions"><button type="button" id="allergy-modal-close" class="primary-inline-btn">完成</button></div>
+        </div>
+    </div>
+
+    <!-- 歷史諮詢快速清單 -->
+    <div id="consult-history-modal" class="modal hidden" role="dialog" aria-modal="true" aria-labelledby="consult-history-title">
+        <div class="modal-box consult-history-box">
+            <h2 id="consult-history-title">📜 歷史諮詢</h2>
+            <p class="api-key-note">選擇一筆諮詢按「💬 繼續追問」，即可把完整對話載回聊天室，讓 AI 記得這次生病的經過。</p>
+            <div id="consult-history-list" class="history-list consult-history-list"></div>
+            <div class="modal-actions"><button type="button" id="consult-history-close" class="outline-btn">關閉</button></div>
+        </div>
+    </div>
+
     <!-- 頁面內提示訊息 -->
     <div id="toast-container" class="toast-container" role="status" aria-live="polite"></div>
 
-    <script src="script.js?v=8"></script>
+    <script src="script.js?v=9"></script>
 </body>
 </html>
