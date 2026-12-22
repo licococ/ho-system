@@ -1,6 +1,27 @@
 'use strict';
+
+/* ============================================================================
+ *  ★★★  Gemini API 設定區（請在這裡填寫）★★★
+ * ----------------------------------------------------------------------------
+ *  ★ 現在可以直接在網頁右上角點狀態按鈕，於彈窗中輸入 Gemini API Key，
+ *    金鑰只會存在使用者自己瀏覽器的 localStorage，不必寫進程式碼。
+ *
+ *  1) GEMINI_API_KEY：選填。若想在程式碼內預設一組 Key 可填這裡（公開網站請勿填）。
+ *     例：const GEMINI_API_KEY = 'AIza...';
+ *     留空 = 示範模式（使用內建分診建議，不會呼叫 Gemini）。
+ *
+ *  2) BACKEND_API_URL：【建議上傳 GitHub 前改用這個】
+ *     把 API Key 放在自己的後端（Python Flask / FastAPI 等），前端只呼叫後端網址，
+ *     例：const BACKEND_API_URL = 'https://your-server.example.com/api/chat';
+ *     後端需接受 POST JSON：{ message, profile: { age, gender, temp, severity, symptoms } }
+ *     並回傳 JSON：{ reply: "..." }（或直接回傳 Gemini 原始格式）。
+ *     ⚠ 注意：API Key 寫在前端會被任何人看到，公開網站請勿直接放 Key。
+ *
+ *  3) GEMINI_MODEL：預設使用 gemini-2.5-flash；若該模型回傳 404（找不到模型），
+ *     會自動依序改試 GEMINI_MODEL_FALLBACKS 裡的模型。
+ * ========================================================================== */
 const BACKEND_API_URL = '';            // ★ 後端代理網址（選填，建議正式上線使用）
-const GEMINI_API_KEY = 'AQ.Ab8RN6J18tMnw2T1lW-WxtCXgjKBG5RlL_-NZNRNUgQJOtY6PA';             // ★ 在這裡貼上你的 Gemini API Key（僅本機測試用）
+const GEMINI_API_KEY = '';             // ★ 在這裡貼上你的 Gemini API Key（僅本機測試用）
 const GEMINI_MODEL = 'gemini-2.5-flash';
 const GEMINI_MODEL_FALLBACKS = ['gemini-2.0-flash'];
 
@@ -47,18 +68,31 @@ document.addEventListener('DOMContentLoaded', () => {
         return `${pad(d.getMonth() + 1)}/${pad(d.getDate())} ${hm}`;
     }
 
-    const activeApiKey = String(GEMINI_API_KEY || '').trim();
     const backendUrl = String(BACKEND_API_URL || '').trim();
+    const API_KEY_STORE = 'gemini_api_key';
+    const API_MODEL_STORE = 'gemini_api_model';
+    const readStore = k => { try { return (localStorage.getItem(k) || '').trim(); } catch { return ''; } };
+    // 金鑰優先順序：後端網址 > 前端彈窗儲存的金鑰 > script.js 內的 GEMINI_API_KEY
+    function getActiveApiKey() {
+        return readStore(API_KEY_STORE) || String(GEMINI_API_KEY || '').trim();
+    }
+    function getSelectedModel() {
+        const m = readStore(API_MODEL_STORE);
+        return m || GEMINI_MODEL;
+    }
     const apiStatusBadge = $('api-status-badge');
     function setApiBadge(text, state) {
         if (!apiStatusBadge) return;
         apiStatusBadge.textContent = text;
-        apiStatusBadge.className = 'status-badge ' + state;
-        apiStatusBadge.title = text;
+        apiStatusBadge.className = 'status-badge api-key-pill ' + state;
+        apiStatusBadge.title = backendUrl ? text : `${text}（點擊設定 Gemini API Key）`;
     }
-    if (backendUrl) setApiBadge('已連結後端 AI', 'connected');
-    else if (activeApiKey) setApiBadge('已連結 Gemini AI', 'connected');
-    else setApiBadge('示範模式（尚未設定 API Key）', 'disconnected');
+    function refreshApiBadge() {
+        if (backendUrl) setApiBadge('✓ 已連結後端 AI', 'connected');
+        else if (getActiveApiKey()) setApiBadge('✓ 已連結 Gemini AI · 管理金鑰', 'connected');
+        else setApiBadge('🔑 設定 API Key（目前示範模式）', 'disconnected');
+    }
+    refreshApiBadge();
 
     function loadArray(key) {
         try {
@@ -855,7 +889,7 @@ document.addEventListener('DOMContentLoaded', () => {
 
     function describeApiError(status, message) {
         const m = String(message || '');
-        if (status === 400 && /api key not valid|API_KEY_INVALID/i.test(m)) return 'API Key 無效，請確認 script.js 最上方 GEMINI_API_KEY 是否完整貼上（不要有多餘空白）。';
+        if (status === 400 && /api key not valid|API_KEY_INVALID/i.test(m)) return 'API Key 無效，請確認右上角「設定 API Key」中貼上的金鑰是否完整（不要有多餘空白）。';
         if (status === 400) return `請求格式錯誤：${m}`;
         if (status === 401 || status === 403) return 'API Key 沒有權限：可能是 Key 限制了網站來源（HTTP referrer）、未啟用 Generative Language API，或所在地區不支援。請到 Google AI Studio 檢查 Key 設定。';
         if (status === 404) return '找不到指定的 Gemini 模型，請確認 script.js 最上方的 GEMINI_MODEL 名稱。';
@@ -915,10 +949,11 @@ document.addEventListener('DOMContentLoaded', () => {
             contents: [{ role: 'user', parts: [{ text: prompt }] }],
             generationConfig: { temperature: 0.3, maxOutputTokens: 2048 }
         };
-        const models = [GEMINI_MODEL, ...GEMINI_MODEL_FALLBACKS].filter((m, i, arr) => m && arr.indexOf(m) === i);
+        const models = [getSelectedModel(), GEMINI_MODEL, ...GEMINI_MODEL_FALLBACKS].filter((m, i, arr) => m && arr.indexOf(m) === i);
+        const requestKey = getActiveApiKey();
         let lastErr;
         for (const model of models) {
-            const url = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent?key=${encodeURIComponent(activeApiKey)}`;
+            const url = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent?key=${encodeURIComponent(requestKey)}`;
             try {
                 const data = await postJson(url, payload);
                 const answer = extractGeminiText(data);
@@ -965,10 +1000,10 @@ document.addEventListener('DOMContentLoaded', () => {
         }
         try {
             let reply;
-            if (activeApiKey || backendUrl) reply = await fetchGemini(text, selected);
+            if (getActiveApiKey() || backendUrl) reply = await fetchGemini(text, selected);
             else {
                 await new Promise(r => setTimeout(r, 700)); // 示範模式也呈現分析中的狀態
-                reply = fallbackReply(raw, result);
+                reply = `${fallbackReply(raw, result)}\n💡 目前是示範模式。點右上角「🔑 設定 API Key」輸入 Gemini API Key，即可取得 Gemini 的即時回覆。`;
             }
             loading?.remove();
             appendAiMessage('智慧醫療小幫手（分析結果）', reply);
@@ -1003,16 +1038,33 @@ document.addEventListener('DOMContentLoaded', () => {
         }
     });
 
-    // ---------- 8. 附近診所 ----------
+    // ---------- 8. 附近診所（定位 + OpenStreetMap 真實院所，顯示最近 5 間） ----------
+    // 內建範例院所（尚未定位或無法取得真實資料時顯示）
     const clinics = [
-        { name: '市立安康診所', dept: '耳鼻喉科 / 一般家醫科', district: '三重區', specs: ['ent', 'general'], phone: '(02) 2345-6789', lat: 25.0631, lng: 121.4870, addr: '新北市三重區重新路段' },
-        { name: '宏仁耳鼻喉科診所', dept: '耳鼻喉科', district: '三重區', specs: ['ent'], phone: '(02) 2987-6543', lat: 25.0685, lng: 121.4965, addr: '新北市三重區正義北路' },
-        { name: '健安腸胃科診所', dept: '腸胃肝膽科', district: '三重區', specs: ['gi'], phone: '(02) 2288-1234', lat: 25.0602, lng: 121.4940, addr: '新北市三重區三和路' },
-        { name: '新北市立聯合醫院 (三重院區)', dept: '急診科 / 綜合', district: '三重區', specs: ['emergency', 'general', 'ent', 'gi', 'ortho'], phone: '(02) 2982-9111', lat: 25.0553, lng: 121.4842, addr: '新北市三重區新北大道一段' },
-        { name: '善美骨科專科診所', dept: '骨科 / 復健科', district: '三重區', specs: ['ortho'], phone: '(02) 8981-1122', lat: 25.0640, lng: 121.4990, addr: '新北市三重區中正北路' }
+        { name: '市立安康診所', dept: '耳鼻喉科 / 一般家醫科', specs: ['ent', 'general'], phone: '(02) 2345-6789', lat: 25.0631, lng: 121.4870, addr: '新北市三重區重新路段' },
+        { name: '宏仁耳鼻喉科診所', dept: '耳鼻喉科', specs: ['ent'], phone: '(02) 2987-6543', lat: 25.0685, lng: 121.4965, addr: '新北市三重區正義北路' },
+        { name: '健安腸胃科診所', dept: '腸胃肝膽科', specs: ['gi'], phone: '(02) 2288-1234', lat: 25.0602, lng: 121.4940, addr: '新北市三重區三和路' },
+        { name: '新北市立聯合醫院 (三重院區)', dept: '急診科 / 綜合醫院', specs: ['emergency', 'general', 'ent', 'gi', 'ortho', 'peds'], phone: '(02) 2982-9111', lat: 25.0553, lng: 121.4842, addr: '新北市三重區新北大道一段' },
+        { name: '善美骨科專科診所', dept: '骨科 / 復健科', specs: ['ortho'], phone: '(02) 8981-1122', lat: 25.0640, lng: 121.4990, addr: '新北市三重區中正北路' },
+        { name: '三重兒科診所', dept: '小兒科', specs: ['peds'], phone: '(02) 2971-5566', lat: 25.0618, lng: 121.4905, addr: '新北市三重區重新路四段' },
+        { name: '仁心家庭醫學科診所', dept: '一般內科 / 家醫科', specs: ['general'], phone: '(02) 2976-3322', lat: 25.0590, lng: 121.4862, addr: '新北市三重區自強路' }
     ];
     let userPos = null;
     let lastResult = null;
+    let realClinics = null;          // 定位後從 OpenStreetMap 取得的真實院所
+    let realRadius = 0;
+    let nearbyCache = null;          // { key, time, list, radius }
+    let locating = false;
+
+    const SPEC_LABELS = {
+        ent: '耳鼻喉科', general: '一般內科 / 家醫科', gi: '腸胃肝膽科', ortho: '骨科 / 復健科',
+        emergency: '急診科 / 綜合醫院', peds: '小兒科', derm: '皮膚科', eye: '眼科', dental: '牙科',
+        tcm: '中醫', obgyn: '婦產科', psych: '身心科', other: '其他診所'
+    };
+    const SPEC_SEARCH = {
+        ent: '耳鼻喉科', general: '家醫科 內科', gi: '腸胃科', ortho: '骨科 復健科', emergency: '醫院 急診',
+        peds: '小兒科', derm: '皮膚科', eye: '眼科', other: ''
+    };
 
     function haversine(a, b) {
         const R = 6371, toRad = x => x * Math.PI / 180;
@@ -1022,10 +1074,167 @@ document.addEventListener('DOMContentLoaded', () => {
     }
     function fmtDist(km) { return km < 1 ? `${Math.round(km * 1000)} 公尺` : `${km.toFixed(1)} 公里`; }
 
+    // 依 OSM 標籤 + 名稱關鍵字判斷科別
+    function inferSpecs(name, tags) {
+        const specs = new Set();
+        const sp = `${tags['healthcare:speciality'] || ''} ${tags['healthcare'] || ''}`.toLowerCase();
+        const n = name || '';
+        const add = (cond, key) => { if (cond) specs.add(key); };
+        add(/otolaryngology|ear_nose_throat|ent\b/.test(sp) || /耳鼻喉/.test(n), 'ent');
+        add(/general|internal|family/.test(sp) || /家醫|家庭醫學|內科|聯合診所|綜合診所|衛生所|健康服務中心/.test(n), 'general');
+        add(/gastro|hepato|digest/.test(sp) || /腸胃|胃腸|肝膽|消化|好心肝/.test(n), 'gi');
+        add(/orthop|physio|rehab/.test(sp) || /骨科|復健|運動醫學|傷科|骨外科/.test(n), 'ortho');
+        add(tags.amenity === 'hospital' || /醫院|醫療中心|急診|醫學中心/.test(n), 'emergency');
+        add(/paediatr|pediatr/.test(sp) || /小兒|兒科|兒童/.test(n), 'peds');
+        add(/dermat/.test(sp) || /皮膚|戰痘/.test(n), 'derm');
+        add(/ophthalm/.test(sp) || /眼科/.test(n), 'eye');
+        add(/dent/.test(sp) || /牙醫|齒科/.test(n), 'dental');
+        add(/traditional_chinese|acupuncture/.test(sp) || /中醫|國術|青草/.test(n), 'tcm');
+        add(/gynaec|gynec|obstet|fertility/.test(sp) || /婦產|婦幼|產科/.test(n), 'obgyn');
+        add(/psych|psychotherap/.test(sp) || /身心|精神|心理/.test(n), 'psych');
+        if (!specs.size) specs.add('general_like');
+        return [...specs];
+    }
+    function specText(specs) {
+        const known = specs.filter(k => SPEC_LABELS[k]).map(k => SPEC_LABELS[k]);
+        return known.length ? known.join(' / ') : '一般科 / 綜合診所';
+    }
+
+    function isExcludedPlace(name, tags) {
+        if (/動物|獸醫/.test(name) || tags.amenity === 'veterinary' || /veterinary/.test(tags.healthcare || '')) return true;
+        if (/心理諮商|心理治療|諮商/.test(name)) return true;
+        if (/衛生保健組|護理之家$/.test(name)) return true;
+        if (/藥行|蔘藥|放射所|檢驗所/.test(name)) return true;
+        if (/中醫|國術|蔘/.test(name) || /traditional_chinese|acupuncture/.test(`${tags['healthcare:speciality'] || ''} ${tags.healthcare || ''}`)) return true;
+        if (/牙醫|齒科/.test(name) || /dent/.test(`${tags['healthcare:speciality'] || ''} ${tags.healthcare || ''}`)) return true;
+        return false;
+    }
+
+    function osmAddress(t) {
+        if (t['addr:full']) return t['addr:full'];
+        const parts = [t['addr:city'], t['addr:district'], t['addr:street'], t['addr:housenumber'] ? `${t['addr:housenumber']}號` : ''].filter(Boolean);
+        return parts.join('');
+    }
+
+    const OVERPASS_ENDPOINTS = [
+        'https://overpass-api.de/api/interpreter',
+        'https://maps.mail.ru/osm/tools/overpass/api/interpreter',
+        'https://overpass.kumi.systems/api/interpreter',
+        'https://overpass.private.coffee/api/interpreter'
+    ];
+
+    function overpassQuery(lat, lng, radius) {
+        const f = `(around:${radius},${lat},${lng})`;
+        return `[out:json][timeout:25];(nwr["amenity"~"^(clinic|hospital|doctors)$"]${f};nwr["healthcare"~"^(clinic|hospital|doctor|centre)$"]${f};);out center tags;`;
+    }
+
+    async function fetchOverpass(lat, lng, radius) {
+        let lastErr = null;
+        for (const ep of OVERPASS_ENDPOINTS) {
+            const ctrl = new AbortController();
+            const timer = setTimeout(() => ctrl.abort(), 30000);
+            try {
+                // 用 POST 送出查詢：部分鏡像站對 GET 會回 504
+                const res = await fetch(ep, { method: 'POST', body: new URLSearchParams({ data: overpassQuery(lat, lng, radius) }), signal: ctrl.signal });
+                const txt = await res.text();
+                if (!res.ok || !txt.trim().startsWith('{')) throw new Error(`HTTP ${res.status}`);
+                const data = JSON.parse(txt);
+                if (!Array.isArray(data.elements)) throw new Error('格式不符');
+                return data.elements;
+            } catch (e) {
+                lastErr = e;
+                console.warn(`[智慧就醫小幫手] 地圖資料來源 ${ep} 無法使用：`, e.message);
+            } finally {
+                clearTimeout(timer);
+            }
+        }
+        throw lastErr || new Error('無法取得地圖資料');
+    }
+
+    function elementsToClinics(elements, pos) {
+        const list = [];
+        elements.forEach(e => {
+            const t = e.tags || {};
+            const name = (t['name:zh'] || t.name || '').trim();
+            if (!name || isExcludedPlace(name, t)) return;
+            const lat = e.lat ?? e.center?.lat, lng = e.lon ?? e.center?.lon;
+            if (!Number.isFinite(lat) || !Number.isFinite(lng)) return;
+            const specs = inferSpecs(name, t);
+            list.push({
+                name, lat, lng, specs, dept: specText(specs),
+                phone: t.phone || t['contact:phone'] || '',
+                addr: osmAddress(t),
+                hours: t.opening_hours || '',
+                km: haversine(pos, { lat, lng }),
+                real: true
+            });
+        });
+        list.sort((a, b) => a.km - b.km);
+        // 去重：同名，或名稱相近且距離 80 公尺內
+        const out = [];
+        list.forEach(c => {
+            const dup = out.some(o => o.name === c.name || (haversine(o, c) < 0.08 && (o.name.includes(c.name) || c.name.includes(o.name))));
+            if (!dup) out.push(c);
+        });
+        return out;
+    }
+
+    async function loadNearbyReal(pos) {
+        const key = `${pos.lat.toFixed(4)},${pos.lng.toFixed(4)}`;
+        if (nearbyCache && nearbyCache.key === key && Date.now() - nearbyCache.time < 5 * 60000) return nearbyCache;
+        let radius = 2500;
+        let list = elementsToClinics(await fetchOverpass(pos.lat, pos.lng, radius), pos);
+        if (list.length < 5) {
+            radius = 6000;
+            list = elementsToClinics(await fetchOverpass(pos.lat, pos.lng, radius), pos);
+        }
+        nearbyCache = { key, time: Date.now(), list, radius };
+        return nearbyCache;
+    }
+
     function initClinicFilters() {
         const sSel = $('clinic-specialty-filter');
-        if (sSel) [['ent', '耳鼻喉科'], ['gi', '腸胃肝膽科'], ['ortho', '骨科 / 復健科'], ['general', '家醫科 / 一般內科'], ['emergency', '急診']].forEach(([v, t]) => sSel.add(new Option(t, v)));
+        if (sSel) [
+            ['recommended', '★ 僅顯示推薦科別'], ['general', '一般內科 / 家醫科'], ['ent', '耳鼻喉科'],
+            ['gi', '腸胃肝膽科'], ['ortho', '骨科 / 復健科'], ['emergency', '急診科 / 綜合醫院'],
+            ['peds', '小兒科'], ['other', '其他診所']
+        ].forEach(([v, t]) => sSel.add(new Option(t, v)));
         sSel?.addEventListener('change', () => renderClinics(lastResult));
+    }
+
+    // 是否符合第一頁建議科別
+    function matchesRecommendation(c, r) {
+        if (!r) return false;
+        const k = r.deptKey;
+        if (k === 'emergency') return c.specs.includes('emergency');
+        if (k === 'ent') return c.specs.includes('ent') || c.specs.includes('general') || c.specs.includes('general_like');
+        if (k === 'general') return c.specs.includes('general') || c.specs.includes('general_like') || c.specs.includes('emergency');
+        return c.specs.includes(k);
+    }
+    function matchesFilter(c, f, r) {
+        if (f === 'all') return true;
+        if (f === 'recommended') return r ? matchesRecommendation(c, r) : true;
+        if (f === 'general') return c.specs.includes('general') || c.specs.includes('general_like');
+        if (f === 'other') return !c.specs.some(k => ['ent', 'general', 'general_like', 'gi', 'ortho', 'emergency', 'peds'].includes(k));
+        return c.specs.includes(f);
+    }
+    function filterLabel(f, r) {
+        if (f === 'all') return '';
+        if (f === 'recommended') return r ? `推薦科別（${r.dept.replace(/（.*$/, '')}）` : '推薦科別';
+        return SPEC_LABELS[f] || f;
+    }
+    function gmapsSearchUrl(f, r) {
+        let term = '附近診所';
+        if (f === 'recommended') term = r ? `附近 ${SPEC_SEARCH[r.deptKey] || '診所'}` : '附近診所';
+        else if (f !== 'all') term = f === 'emergency' ? '附近 醫院 急診' : f === 'other' ? '附近 診所' : `附近 ${SPEC_SEARCH[f] || SPEC_LABELS[f] || ''} 診所`;
+        return `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(term)}`;
+    }
+    function updateGmapsButton(f, r) {
+        const a = $('gmaps-nearby-clinic');
+        if (!a) return;
+        a.href = gmapsSearchUrl(f, r);
+        const label = filterLabel(f, r);
+        a.textContent = label ? `🗺️ 在 Google 地圖搜尋附近${label.replace(/（.*$/, '')}` : '🗺️ 在 Google 地圖搜尋附近診所';
     }
 
     function renderClinics(result) {
@@ -1034,56 +1243,234 @@ document.addEventListener('DOMContentLoaded', () => {
         if (result) lastResult = result;
         const r = lastResult;
         const sFilter = $('clinic-specialty-filter')?.value || 'all';
-        let list = clinics.filter(c => (sFilter === 'all' || c.specs.includes(sFilter)));
-        const key = r ? r.deptKey : null;
-        list = list.map(c => ({ ...c, km: userPos ? haversine(userPos, c) : null, match: key ? c.specs.includes(key) : false }));
-        list.sort((a, b) => {
-            if (userPos) return a.km - b.km;
-            if (a.match !== b.match) return a.match ? -1 : 1;
-            return 0;
-        });
+        updateGmapsButton(sFilter, r);
+        const banner = $('clinic-summary');
+        const usingReal = Array.isArray(realClinics);
+        const source = usingReal ? realClinics : clinics;
+
+        let pool = source.filter(c => matchesFilter(c, sFilter, r));
+        pool = pool.map(c => ({ ...c, km: userPos ? haversine(userPos, c) : (c.km ?? null), match: matchesRecommendation(c, r) }));
+        if (userPos) pool.sort((a, b) => a.km - b.km);
+        else pool.sort((a, b) => (a.match === b.match ? 0 : a.match ? -1 : 1));
+        const total = pool.length;
+        const list = pool.slice(0, 5);
+
+        // 推薦標註：最近的一間符合建議科別者為「最推薦」
+        let bestIdx = -1;
+        if (r) {
+            if (r.deptKey === 'ent') bestIdx = list.findIndex(c => c.specs.includes('ent'));
+            if (bestIdx < 0) bestIdx = list.findIndex(c => c.match);
+        }
+
+        if (banner) {
+            if (!usingReal && !r) { banner.classList.add('hidden'); }
+            else {
+                const matchCount = list.filter(c => c.match).length;
+                let msg = '';
+                if (usingReal) {
+                    msg = `已定位：為您找到附近最近的 ${list.length} 間醫療院所`;
+                    if (sFilter !== 'all') msg += `（科別：${filterLabel(sFilter, r)}，共符合 ${total} 間）`;
+                    else msg += `（搜尋範圍 ${realRadius / 1000} 公里內共 ${source.length} 間）`;
+                } else {
+                    msg = `目前顯示範例院所 ${list.length} 間`;
+                }
+                if (r) msg += matchCount ? `，其中 ${matchCount} 間符合建議科別（${r.dept}）並已標註推薦。` : `，但其中沒有符合建議科別（${r.dept}）的院所，可改選「★ 僅顯示推薦科別」或用 Google 地圖搜尋。`;
+                else msg += '。先在第一頁完成症狀分析，就會依建議科別標註推薦。';
+                if (!list.length) msg = `${usingReal ? `附近 ${realRadius / 1000} 公里內` : '範例院所中'}沒有符合「${filterLabel(sFilter, r) || '診所'}」的院所，可改選其他科別或用 Google 地圖搜尋。`;
+                banner.textContent = msg;
+                banner.classList.remove('hidden');
+            }
+        }
+
         if (!list.length) {
-            el.innerHTML = '<div class="empty-note">這個條件目前沒有範例院所，請改用上方「在 Google 地圖搜尋附近診所」。</div>';
+            const label = filterLabel(sFilter, r) || '診所';
+            const extra = sFilter === 'recommended' && !r ? '' : '';
+            el.innerHTML = `<div class="empty-note">${usingReal ? `附近 ${realRadius / 1000} 公里內` : '範例院所中'}沒有「${escapeHtml(label)}」的院所${extra}。<br><a class="tool-btn tool-btn-map map-link" style="margin-top:8px" target="_blank" rel="noopener" href="${gmapsSearchUrl(sFilter, r)}">🗺️ 在 Google 地圖搜尋附近 ${escapeHtml(label.replace(/（.*$/, ''))}</a></div>`;
             return;
         }
-        el.innerHTML = list.map(c => {
-            const url = `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(`${c.name} ${c.addr}`)}`;
+
+        const countNote = `<div class="clinic-count-note">顯示最近 ${list.length} 間${total > list.length ? `（共找到 ${total} 間）` : `（共 ${total} 間）`}</div>`;
+        el.innerHTML = countNote + list.map((c, i) => {
+            const dest = c.real ? `${c.lat},${c.lng}` : `${c.name} ${c.addr}`;
+            const url = `https://www.google.com/maps/dir/?api=1&destination=${encodeURIComponent(dest)}`;
             const dist = c.km != null ? `距離約 ${fmtDist(c.km)}` : '範例院所（三重區）';
+            let badge = '';
+            if (c.match) {
+                if (r?.deptKey === 'emergency') badge = i === bestIdx ? '★ 急診推薦' : '★ 急診推薦';
+                else badge = i === bestIdx ? '★ 最推薦 · 符合建議科別' : '★ 推薦（符合建議科別）';
+            }
+            const meta = [c.dept, c.phone, dist, c.addr].filter(Boolean).map(escapeHtml).join('｜');
             return `
                 <div class="clinic-item${c.match ? ' recommended' : ''}">
-                    <div>
-                        <div class="clinic-name">${escapeHtml(c.name)}${c.match ? ' <span class="rec-tag">符合建議科別</span>' : ''}</div>
-                        <div class="clinic-meta">${escapeHtml(c.dept)}｜${escapeHtml(c.phone)}｜${escapeHtml(dist)}</div>
+                    <div class="clinic-info">
+                        <div class="clinic-name">${escapeHtml(c.name)}${badge ? ` <span class="rec-tag${i === bestIdx ? ' best' : ''}">${badge}</span>` : ''}</div>
+                        <div class="clinic-meta">${meta}</div>
                     </div>
                     <a href="${url}" target="_blank" rel="noopener noreferrer" class="nav-link-btn">🗺️ 導航</a>
                 </div>`;
         }).join('');
     }
 
-    $('get-location-btn')?.addEventListener('click', () => {
+    function geoFailMessage(err) {
+        const isFile = location.protocol === 'file:';
+        let why = '無法取得定位';
+        if (err && err.code === 1) why = '您未允許位置權限';
+        else if (err && err.code === 2) why = '目前無法判斷您的位置';
+        else if (err && err.code === 3) why = '定位逾時';
+        return `${why}，先顯示內建範例院所。${isFile ? '直接以 file:// 開啟本機檔案時，部分瀏覽器會限制定位；放到 GitHub Pages（https://）後即可正常定位。' : '請確認瀏覽器已允許這個網站使用位置。'}也可以直接按「在 Google 地圖搜尋附近診所」。`;
+    }
+
+    async function locateAndSearch(auto = false) {
         const status = $('location-status');
         const btn = $('get-location-btn');
+        if (locating) return;
         if (!navigator.geolocation) {
-            if (status) status.textContent = '此瀏覽器不支援定位，請直接使用「在 Google 地圖搜尋附近診所」。';
-            return showToast('此瀏覽器不支援定位，請改用 Google 地圖搜尋。', 'info');
+            if (status) status.textContent = '此瀏覽器不支援定位，先顯示內建範例院所；可改用「在 Google 地圖搜尋附近診所」。';
+            return;
         }
+        locating = true;
+        if (btn) btn.disabled = true;
         if (status) status.textContent = '正在取得您的位置…';
-        btn.disabled = true;
-        navigator.geolocation.getCurrentPosition(pos => {
-            btn.disabled = false;
+        navigator.geolocation.getCurrentPosition(async pos => {
             userPos = { lat: pos.coords.latitude, lng: pos.coords.longitude };
-            const nearest = Math.min(...clinics.map(c => haversine(userPos, c)));
-            if (status) status.textContent = nearest > 10
-                ? `定位成功。您距離範例院所（三重區）最近也有約 ${fmtDist(nearest)}，建議直接用「在 Google 地圖搜尋附近診所」。`
-                : '定位成功，已依您目前的位置由近到遠排序範例院所。';
+            if (status) status.textContent = '定位成功，正在搜尋附近的醫療院所…';
+            try {
+                const data = await loadNearbyReal(userPos);
+                realClinics = data.list;
+                realRadius = data.radius;
+                if (status) status.textContent = realClinics.length
+                    ? `定位成功：已從 OpenStreetMap 取得附近 ${realRadius / 1000} 公里內 ${realClinics.length} 間醫療院所，顯示其中最近的 5 間。資料來源：© OpenStreetMap 貢獻者。`
+                    : '定位成功，但附近沒有找到地圖資料中的醫療院所，先顯示範例院所；可改用「在 Google 地圖搜尋附近診所」。';
+                if (!realClinics.length) realClinics = null;
+                renderClinics(lastResult);
+                if (!auto) showToast(realClinics ? '已找出附近最近的醫療院所。' : '附近沒有找到院所資料。', 'info');
+            } catch (e) {
+                realClinics = null;
+                if (status) status.textContent = '定位成功，但目前無法連線到地圖資料服務（OpenStreetMap），先顯示內建範例院所並依距離排序；稍後可再按一次，或改用「在 Google 地圖搜尋附近診所」。';
+                renderClinics(lastResult);
+                showToast('地圖資料服務暫時無法連線，先顯示範例院所。', 'error');
+            } finally {
+                locating = false;
+                if (btn) btn.disabled = false;
+            }
+        }, err => {
+            locating = false;
+            if (btn) btn.disabled = false;
+            if (status) status.textContent = geoFailMessage(err);
+            if (!auto) showToast('無法取得定位，先顯示範例院所。', 'info');
             renderClinics(lastResult);
-            showToast('已依目前位置計算距離。', 'info');
-        }, () => {
-            btn.disabled = false;
-            if (status) status.textContent = '無法取得定位（可能未允許位置權限），仍顯示三重區範例院所；可改用「在 Google 地圖搜尋附近診所」。';
-            showToast('無法取得定位，請改用 Google 地圖搜尋附近診所。', 'info');
-            renderClinics(lastResult);
-        }, { timeout: 10000, maximumAge: 60000 });
+        }, { timeout: 10000, maximumAge: 60000, enableHighAccuracy: false });
+    }
+
+    $('get-location-btn')?.addEventListener('click', () => locateAndSearch(false));
+    // 從第一頁「查看附近推薦診所」過來時，若先前已允許定位，就自動搜尋最近 5 間
+    $('jump-clinic-btn')?.addEventListener('click', async () => {
+        if (realClinics) return;
+        try {
+            const p = await navigator.permissions?.query({ name: 'geolocation' });
+            if (p && p.state === 'granted') locateAndSearch(true);
+        } catch { /* 瀏覽器不支援 permissions API 時略過 */ }
+    });
+
+
+    // ---------- 前端 Gemini API Key 設定彈窗 ----------
+    const apiKeyModal = $('api-key-modal');
+    let apiKeyOpener = null;
+    function setApiFeedback(msg, kind = 'info') {
+        const el = $('api-key-feedback');
+        if (!el) return;
+        el.textContent = msg || '';
+        el.className = `api-key-feedback ${kind}`;
+        el.classList.toggle('hidden', !msg);
+    }
+    function openApiKeyModal() {
+        if (!apiKeyModal) return;
+        apiKeyOpener = document.activeElement;
+        const input = $('api-key-input');
+        if (input) { input.value = readStore(API_KEY_STORE) || String(GEMINI_API_KEY || '').trim(); input.type = 'password'; }
+        const tg = $('api-key-toggle-btn');
+        if (tg) { tg.textContent = '顯示'; tg.setAttribute('aria-pressed', 'false'); }
+        const sel = $('api-model-select');
+        if (sel) sel.value = getSelectedModel();
+        if (backendUrl) setApiFeedback('目前已設定後端網址（BACKEND_API_URL），分析時會優先使用後端，前端金鑰不會被使用。', 'info');
+        else setApiFeedback('', 'info');
+        apiKeyModal.classList.remove('hidden');
+        input?.focus();
+    }
+    function closeApiKeyModal() {
+        if (!apiKeyModal || apiKeyModal.classList.contains('hidden')) return;
+        apiKeyModal.classList.add('hidden');
+        const input = $('api-key-input');
+        if (input) input.type = 'password';
+        if (apiKeyOpener && typeof apiKeyOpener.focus === 'function') apiKeyOpener.focus();
+    }
+    apiStatusBadge?.addEventListener('click', openApiKeyModal);
+    $('api-key-close-btn')?.addEventListener('click', closeApiKeyModal);
+    apiKeyModal?.addEventListener('click', e => { if (e.target === apiKeyModal) closeApiKeyModal(); });
+    $('api-key-toggle-btn')?.addEventListener('click', () => {
+        const input = $('api-key-input');
+        const tg = $('api-key-toggle-btn');
+        if (!input) return;
+        const show = input.type === 'password';
+        input.type = show ? 'text' : 'password';
+        if (tg) { tg.textContent = show ? '隱藏' : '顯示'; tg.setAttribute('aria-pressed', String(show)); }
+    });
+    function saveModelChoice() {
+        const sel = $('api-model-select');
+        if (!sel) return;
+        try { localStorage.setItem(API_MODEL_STORE, sel.value); } catch { /* 無法寫入時略過 */ }
+    }
+    $('api-model-select')?.addEventListener('change', saveModelChoice);
+    $('api-key-save-btn')?.addEventListener('click', () => {
+        const key = ($('api-key-input')?.value || '').trim();
+        if (!key) { setApiFeedback('請先貼上 Gemini API Key，或按「清除金鑰」回到示範模式。', 'err'); return; }
+        try { localStorage.setItem(API_KEY_STORE, key); } catch {
+            setApiFeedback('瀏覽器不允許儲存資料（可能是無痕模式限制），無法保存金鑰。', 'err');
+            return;
+        }
+        saveModelChoice();
+        refreshApiBadge();
+        closeApiKeyModal();
+        showToast('已儲存 Gemini API Key，之後的分析會使用 Gemini AI。');
+    });
+    $('api-key-clear-btn')?.addEventListener('click', () => {
+        try { localStorage.removeItem(API_KEY_STORE); } catch { /* ignore */ }
+        if ($('api-key-input')) $('api-key-input').value = '';
+        refreshApiBadge();
+        setApiFeedback(String(GEMINI_API_KEY || '').trim() ? '已清除前端儲存的金鑰；但 script.js 內仍有預設 GEMINI_API_KEY，會繼續使用該金鑰。' : '已清除金鑰，目前為示範模式。', 'info');
+        showToast('已清除 Gemini API Key。', 'info');
+    });
+    $('api-key-test-btn')?.addEventListener('click', async () => {
+        const btn = $('api-key-test-btn');
+        const key = ($('api-key-input')?.value || '').trim();
+        if (backendUrl) {
+            setApiFeedback('正在測試後端連線…', 'info');
+        } else if (!key) {
+            setApiFeedback('請先貼上 Gemini API Key 再測試連線。', 'err');
+            return;
+        }
+        if (btn) btn.disabled = true;
+        setApiFeedback('正在測試連線…', 'info');
+        try {
+            if (backendUrl) {
+                const data = await postJson(backendUrl, { message: '連線測試', text: '連線測試', profile: {}, systemInstruction: '請只回覆 OK' });
+                setApiFeedback(extractGeminiText(data) ? '✓ 後端連線成功！' : '後端有回應，但沒有回傳內容，請確認後端格式。', extractGeminiText(data) ? 'ok' : 'err');
+            } else {
+                const model = $('api-model-select')?.value || getSelectedModel();
+                const url = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent?key=${encodeURIComponent(key)}`;
+                const data = await postJson(url, { contents: [{ role: 'user', parts: [{ text: '請只回覆 OK' }] }], generationConfig: { maxOutputTokens: 20 } });
+                const txt = extractGeminiText(data);
+                setApiFeedback(txt ? `✓ 連線成功！Gemini（${model}）已正常回應。按「儲存金鑰」即可開始使用。` : `Gemini 有回應，但沒有回傳文字（${data?.candidates?.[0]?.finishReason || '原因不明'}）。`, txt ? 'ok' : 'err');
+            }
+        } catch (err) {
+            console.error('[智慧就醫小幫手] 測試連線失敗：', err);
+            setApiFeedback(`✗ 連線失敗：${err.hint || err.message}`, 'err');
+        } finally {
+            if (btn) btn.disabled = false;
+        }
+    });
+    $('api-key-input')?.addEventListener('keydown', e => {
+        if (e.key === 'Enter') { e.preventDefault(); $('api-key-save-btn')?.click(); }
     });
 
     // ---------- 9. 彈窗與 Esc 關閉 ----------
@@ -1106,6 +1493,7 @@ document.addEventListener('DOMContentLoaded', () => {
     }));
     document.addEventListener('keydown', e => {
         if (e.key !== 'Escape') return;
+        if (apiKeyModal && !apiKeyModal.classList.contains('hidden')) return closeApiKeyModal();
         if (editModal && !editModal.classList.contains('hidden')) return closeEditModal();
         if (emergencyModal && !emergencyModal.classList.contains('hidden')) return closeEmergency();
         const banner = $('usage-guide-banner');
